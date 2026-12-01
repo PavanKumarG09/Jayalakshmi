@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "959967555303",
+    "project_id": "jayalakshmi-6ce45",
+    "storage_bucket": "jayalakshmi-6ce45.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:959967555303:android:36146ccff22ef3a1adbc42",
+        "android_client_info": {
+          "package_name": "com.example.jayalakshmi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAUA17CH74GWejDU_D3ceGc3O46QX36DQE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

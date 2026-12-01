@@ -1,0 +1,201 @@
+package com.example.jayalakshmi.presentation.materials
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.jayalakshmi.data.MaterialPayment
+import com.example.jayalakshmi.data.MaterialPurchase
+import com.example.jayalakshmi.data.MaterialRepository
+import com.example.jayalakshmi.data.PayStatus
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+data class MaterialsUiState(
+    val loading: Boolean = true,
+    val saving: Boolean = false,
+    val purchases: List<MaterialPurchase> = emptyList(),
+    val filterMaterial: String? = null,
+    val filterStatus: PayStatus? = null,
+    val openId: String? = null,
+    val payments: List<MaterialPayment> = emptyList(),
+    val message: String? = null,
+    val error: String? = null
+) {
+    val filtered: List<MaterialPurchase>
+        get() = purchases
+            .filter { filterMaterial == null || it.material == filterMaterial }
+            .filter { filterStatus == null || it.status() == filterStatus }
+            .sortedWith(
+                compareByDescending<MaterialPurchase> { it.date }
+                    .thenByDescending { it.createdAt }
+            )
+
+    val totalPurchased: Long get() = filtered.sumOf { it.totalAmount }
+    val totalPaid: Long get() = filtered.sumOf { it.paidAmount }
+    val totalDue: Long get() = totalPurchased - totalPaid
+
+    val opened: MaterialPurchase?
+        get() = purchases.firstOrNull { it.id == openId }
+
+    /** Supplier names used before, for quick suggestions. */
+    val suppliers: List<String>
+        get() = purchases.map { it.supplier.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+}
+
+class MaterialsViewModel : ViewModel() {
+
+    private val repo = MaterialRepository()
+    private val _state = MutableStateFlow(MaterialsUiState())
+    val state: StateFlow<MaterialsUiState> = _state.asStateFlow()
+
+    private var paymentsJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repo.observePurchases()
+                .catch { e ->
+                    _state.update { it.copy(loading = false, error = e.message) }
+                }
+                .collect { list ->
+                    _state.update { it.copy(loading = false, purchases = list, error = null) }
+                }
+        }
+    }
+
+    // ---- Filters ----
+    fun setFilterMaterial(m: String?) = _state.update { it.copy(filterMaterial = m) }
+    fun setFilterStatus(s: PayStatus?) = _state.update { it.copy(filterStatus = s) }
+    fun clearFilters() =
+        _state.update { it.copy(filterMaterial = null, filterStatus = null) }
+
+    // ---- Open / close a purchase ----
+    fun open(id: String) {
+        paymentsJob?.cancel()
+        _state.update { it.copy(openId = id, payments = emptyList()) }
+        paymentsJob = viewModelScope.launch {
+            repo.observePayments(id)
+                .catch { e -> _state.update { it.copy(message = e.message) } }
+                .collect { list ->
+                    _state.update {
+                        it.copy(payments = list.sortedByDescending { p -> p.createdAt })
+                    }
+                }
+        }
+    }
+
+    fun close() {
+        paymentsJob?.cancel()
+        _state.update { it.copy(openId = null, payments = emptyList()) }
+    }
+
+    // ---- Saving ----
+    private fun launchSave(success: String, block: suspend () -> Result<Unit>) {
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true) }
+            block()
+                .onSuccess { _state.update { s -> s.copy(message = success) } }
+                .onFailure { e ->
+                    _state.update { s -> s.copy(message = e.message ?: "Could not save") }
+                }
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    private fun check(
+        date: LocalDate,
+        supplier: String,
+        quantity: Double,
+        total: Long
+    ): String? = when {
+        date.isAfter(LocalDate.now()) -> "Future dates are not allowed"
+        supplier.isBlank() -> "Enter the supplier name"
+        quantity <= 0.0 -> "Enter the quantity"
+        total <= 0L -> "Enter the total amount"
+        else -> null
+    }
+
+    fun addPurchase(
+        date: LocalDate,
+        material: String,
+        supplier: String,
+        quantity: Double,
+        unit: String,
+        totalAmount: Long,
+        purchasedBy: String,
+        note: String,
+        userName: String
+    ) {
+        check(date, supplier, quantity, totalAmount)?.let { err ->
+            _state.update { it.copy(message = err) }
+            return
+        }
+        launchSave("Purchase saved") {
+            repo.addPurchase(
+                date.toString(), material, supplier.trim(), quantity, unit.trim(),
+                totalAmount, purchasedBy, note.trim(), userName
+            )
+        }
+    }
+
+    fun updatePurchase(
+        id: String,
+        date: LocalDate,
+        material: String,
+        supplier: String,
+        quantity: Double,
+        unit: String,
+        totalAmount: Long,
+        purchasedBy: String,
+        note: String,
+        userName: String
+    ) {
+        check(date, supplier, quantity, totalAmount)?.let { err ->
+            _state.update { it.copy(message = err) }
+            return
+        }
+        launchSave("Purchase updated") {
+            repo.updatePurchase(
+                id, date.toString(), material, supplier.trim(), quantity, unit.trim(),
+                totalAmount, purchasedBy, note.trim(), userName
+            )
+        }
+    }
+
+    fun addPayment(
+        purchaseId: String,
+        amount: Long,
+        date: LocalDate,
+        mode: String,
+        note: String,
+        userName: String
+    ) {
+        if (date.isAfter(LocalDate.now())) {
+            _state.update { it.copy(message = "Future dates are not allowed") }
+            return
+        }
+        launchSave("Payment recorded") {
+            repo.addPayment(purchaseId, amount, date.toString(), mode, note.trim(), userName)
+        }
+    }
+
+    fun reversePayment(
+        purchaseId: String,
+        paymentId: String,
+        note: String,
+        userName: String
+    ) {
+        launchSave("Payment reversed") {
+            repo.reversePayment(purchaseId, paymentId, note.trim(), userName)
+        }
+    }
+
+    fun messageShown() = _state.update { it.copy(message = null) }
+}
