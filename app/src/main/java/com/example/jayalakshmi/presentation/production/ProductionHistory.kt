@@ -9,14 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,9 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.jayalakshmi.data.LoomEntry
+import com.example.jayalakshmi.ui.theme.AntiqueGold
 import com.example.jayalakshmi.ui.theme.Burgundy
 import com.example.jayalakshmi.ui.theme.Charcoal
 import com.example.jayalakshmi.ui.theme.Ivory
+import com.example.jayalakshmi.ui.theme.SoftBeige
 import com.example.jayalakshmi.ui.theme.WarmGrey
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -45,6 +44,7 @@ import java.util.Locale
 private val shortDate: DateTimeFormatter =
     DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
+/** History grouped date-wise. Tap a date to open its detail. */
 fun LazyListScope.historyItems(
     history: List<LoomEntry>,
     filterLoom: Int?,
@@ -53,7 +53,7 @@ fun LazyListScope.historyItems(
     onFilterLoom: (Int?) -> Unit,
     onFilterRange: (LocalDate?, LocalDate?) -> Unit,
     onClear: () -> Unit,
-    onEdit: (LoomEntry) -> Unit
+    onOpenDay: (LocalDate) -> Unit
 ) {
     item {
         HistoryFilters(
@@ -75,10 +75,69 @@ fun LazyListScope.historyItems(
                 modifier = Modifier.padding(vertical = 8.dp)
             )
         }
+    } else {
+        history.groupBy { it.date }.forEach { (dateText, dayEntries) ->
+            item(key = "day_$dateText") {
+                DayHistoryCard(dateText, dayEntries, onOpenDay)
+            }
+        }
     }
+}
 
-    items(history, key = { it.id }) { entry ->
-        HistoryRow(entry = entry, onEdit = onEdit)
+@Composable
+private fun DayHistoryCard(
+    dateText: String,
+    entries: List<LoomEntry>,
+    onOpen: (LocalDate) -> Unit
+) {
+    val date = runCatching { LocalDate.parse(dateText) }.getOrNull()
+    val title = date?.let { prodDayHeader(it) } ?: dateText
+    val total = entries.sumOf { it.sarees }
+
+    Surface(
+        onClick = { if (date != null) onOpen(date) },
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White,
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = Burgundy,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "%,d".format(total),
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = AntiqueGold
+                )
+                Text("  ›", fontSize = 20.sp, color = WarmGrey)
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = SoftBeige)
+            entries.forEach { e ->
+                Column(modifier = Modifier.padding(top = 10.dp)) {
+                    Text(
+                        "Loom ${e.loomNumber} – ${e.sarees} ${if (e.sarees == 1) "saree" else "sarees"}",
+                        color = Charcoal,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        "Recorded by: ${prodRecorder(e)}",
+                        color = WarmGrey,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -177,55 +236,3 @@ private fun HistoryFilters(
         )
     }
 }
-
-@Composable
-private fun HistoryRow(
-    entry: LoomEntry,
-    onEdit: (LoomEntry) -> Unit
-) {
-    val dateText = runCatching {
-        LocalDate.parse(entry.date).format(entryDateFormat)
-    }.getOrDefault(entry.date)
-
-    Surface(
-        onClick = { onEdit(entry) },
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White,
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    dateText,
-                    color = Charcoal,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Loom ${entry.loomNumber}  •  by ${entry.updatedBy}",
-                    color = WarmGrey,
-                    fontSize = 12.sp
-                )
-            }
-            Text(
-                "${entry.sarees}",
-                color = Burgundy,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                fontFamily = FontFamily.Serif
-            )
-            Spacer(Modifier.padding(start = 10.dp))
-            Icon(
-                Icons.Default.Edit,
-                contentDescription = "Edit",
-                tint = WarmGrey
-            )
-        }
-    }
-}
-

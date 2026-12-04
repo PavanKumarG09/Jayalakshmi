@@ -16,22 +16,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -173,11 +164,11 @@ private fun saveTo(context: Context, uri: Uri, write: (OutputStream) -> Unit) {
 }
 
 @Composable
-fun MonthlyReportCard(all: List<MaterialPurchase>) {
+fun MonthlyReportCard(all: List<MaterialPurchase>, ym: YearMonth) {
     val context = LocalContext.current
-    var ym by remember { mutableStateOf(YearMonth.now()) }
     val list = remember(all, ym) { MaterialReportBuilder.forMonth(all, ym) }
     val total = list.sumOf { it.totalAmount }
+    val fileBase = "Materials_" + MaterialReportBuilder.monthName(ym).replace(' ', '_')
 
     val pdfLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
@@ -206,29 +197,12 @@ fun MonthlyReportCard(all: List<MaterialPurchase>) {
                 fontSize = 20.sp,
                 color = Charcoal
             )
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { ym = ym.minusMonths(1) }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = Burgundy)
-                }
-                Text(
-                    MaterialReportBuilder.monthName(ym),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                    color = Burgundy,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = { ym = ym.plusMonths(1) },
-                    enabled = ym < YearMonth.now()
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month",
-                        tint = if (ym < YearMonth.now()) Burgundy else WarmGrey.copy(alpha = 0.4f)
-                    )
-                }
-            }
+            Text(
+                MaterialReportBuilder.monthName(ym),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = Burgundy
+            )
             Spacer(Modifier.height(8.dp))
 
             if (list.isEmpty()) {
@@ -243,23 +217,35 @@ fun MonthlyReportCard(all: List<MaterialPurchase>) {
                 MaterialPurchase.MATERIALS.forEach { m ->
                     val items = list.filter { it.material == m }
                     if (items.isNotEmpty()) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)) {
                             Text(
-                                "$m  ·  ${items.size} ${if (items.size == 1) "purchase" else "purchases"}",
+                                m,
                                 color = Charcoal,
-                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                rupees(items.sumOf { it.totalAmount }),
+                                "Total " + rupees(items.sumOf { it.totalAmount }),
                                 color = Burgundy,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
                             )
                         }
+                        items.forEach { p ->
+                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                Text(
+                                    "${showDate(p.date)}  ·  ${fmtQty(p.quantity)} ${p.unit}",
+                                    color = WarmGrey,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(rupees(p.totalAmount), color = Charcoal, fontSize = 12.sp)
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         "Total spent",
@@ -280,9 +266,7 @@ fun MonthlyReportCard(all: List<MaterialPurchase>) {
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
-                    onClick = {
-                        pdfLauncher.launch("Materials_${MaterialReportBuilder.monthName(ym).replace(' ', '_')}.pdf")
-                    },
+                    onClick = { pdfLauncher.launch("$fileBase.pdf") },
                     enabled = list.isNotEmpty(),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Burgundy, contentColor = Ivory),
@@ -290,9 +274,7 @@ fun MonthlyReportCard(all: List<MaterialPurchase>) {
                 ) { Text("Download PDF", fontWeight = FontWeight.SemiBold) }
 
                 OutlinedButton(
-                    onClick = {
-                        csvLauncher.launch("Materials_${MaterialReportBuilder.monthName(ym).replace(' ', '_')}.csv")
-                    },
+                    onClick = { csvLauncher.launch("$fileBase.csv") },
                     enabled = list.isNotEmpty(),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, Burgundy),

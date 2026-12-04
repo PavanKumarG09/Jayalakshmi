@@ -55,8 +55,13 @@ import androidx.compose.ui.unit.sp
 import com.example.jayalakshmi.core.ImageUtils
 import com.example.jayalakshmi.data.MemberDirectory
 import com.example.jayalakshmi.data.UserRepository
+import com.example.jayalakshmi.presentation.calculations.CalculationsScreen
 import com.example.jayalakshmi.presentation.home.HomeScreen
+import com.example.jayalakshmi.presentation.materials.MaterialsScreen
+import com.example.jayalakshmi.presentation.otherproduction.OtherProductionScreen
+import com.example.jayalakshmi.presentation.polishing.PolishingScreen
 import com.example.jayalakshmi.presentation.production.ProductionScreen
+import com.example.jayalakshmi.presentation.sarees.SareesScreen
 import com.example.jayalakshmi.ui.theme.Burgundy
 import com.example.jayalakshmi.ui.theme.BurgundyDark
 import com.example.jayalakshmi.ui.theme.Ivory
@@ -65,7 +70,6 @@ import com.example.jayalakshmi.ui.theme.WarmGrey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.example.jayalakshmi.presentation.materials.MaterialsScreen
 
 private data class TabItem(
     val label: String,
@@ -73,7 +77,6 @@ private data class TabItem(
 )
 
 @Composable
-
 fun MainScreen(
     uid: String,
     mobile: String,
@@ -99,6 +102,14 @@ fun MainScreen(
     }
 
     var showProfile by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    var showOther by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    var showCalc by rememberSaveable {
         mutableStateOf(false)
     }
 
@@ -162,6 +173,13 @@ fun MainScreen(
         showProfile = false
     }
 
+    BackHandler(enabled = showOther) {
+        showOther = false
+    }
+
+    // Calculations has its own BackHandler (loom detail -> loom list -> back),
+    // so no extra BackHandler is needed here.
+
     Scaffold(
         containerColor = Ivory,
         contentWindowInsets = WindowInsets(
@@ -180,11 +198,15 @@ fun MainScreen(
                     NavigationBarItem(
                         selected = !showMore &&
                                 !showProfile &&
+                                !showOther &&
+                                !showCalc &&
                                 selected == index,
 
                         onClick = {
                             showMore = false
                             showProfile = false
+                            showOther = false
+                            showCalc = false
                             selected = index
                         },
 
@@ -265,6 +287,24 @@ fun MainScreen(
                     onLogout = onLogout
                 )
 
+            } else if (showOther) {
+
+                OtherProductionScreen(
+                    userName = name,
+                    onBack = {
+                        showOther = false
+                    }
+                )
+
+            } else if (showCalc) {
+
+                CalculationsScreen(
+                    userName = name,
+                    onBack = {
+                        showCalc = false
+                    }
+                )
+
             } else {
 
                 Crossfade(
@@ -277,27 +317,22 @@ fun MainScreen(
 
                         0 -> HomeScreen(
                             name = name,
-                            onNavigate = {
-                                selected = it
-                            },
                             onMenuClick = {
                                 showMore = true
+                            },
+                            onOpenOtherProduction = {
+                                showOther = true
+                            },
+                            onOpenCalculations = {
+                                showCalc = true
                             }
                         )
 
                         1 -> ProductionScreen(userName = name)
 
-                        2 -> ComingSoon(
-                            "Polishing",
-                            "Track sarees sent for polishing, payments and collection.",
-                            Icons.Default.Star
-                        )
+                        2 -> PolishingScreen(userName = name)
 
-                        3 -> ComingSoon(
-                            "Sarees",
-                            "Your saree design catalogue with photographs.",
-                            Icons.Default.Favorite
-                        )
+                        3 -> SareesScreen(userName = name)
 
                         else -> MaterialsScreen(userName = name)
                     }

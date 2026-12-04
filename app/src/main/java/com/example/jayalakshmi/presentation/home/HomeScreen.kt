@@ -1,5 +1,6 @@
 package com.example.jayalakshmi.presentation.home
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,11 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,11 +45,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.jayalakshmi.ui.theme.AntiqueGold
 import com.example.jayalakshmi.ui.theme.Burgundy
 import com.example.jayalakshmi.ui.theme.BurgundyDark
@@ -58,31 +59,53 @@ import com.example.jayalakshmi.ui.theme.Charcoal
 import com.example.jayalakshmi.ui.theme.Ivory
 import com.example.jayalakshmi.ui.theme.SoftBeige
 import com.example.jayalakshmi.ui.theme.WarmGrey
+import kotlinx.coroutines.delay
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.delay
 
-private data class Stat(val label: String, val value: String)
-private data class Quick(val label: String, val icon: ImageVector, val tab: Int)
+private data class Stat(val label: String, val value: String, val caption: String)
+
+private val INDIA: Locale = Locale.Builder().setLanguage("en").setRegion("IN").build()
+private fun inr(v: Long): String = "₹" + NumberFormat.getNumberInstance(INDIA).format(v)
+private fun num(v: Int): String = NumberFormat.getNumberInstance(INDIA).format(v)
 
 @Composable
-fun HomeScreen(name: String, onNavigate: (Int) -> Unit, onMenuClick: () -> Unit) {
-    val today = remember {
-        LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH))
+fun HomeScreen(
+    name: String,
+    onMenuClick: () -> Unit,
+    onOpenOtherProduction: (() -> Unit)? = null,
+    onOpenCalculations: (() -> Unit)? = null,
+    vm: HomeViewModel = viewModel()
+) {
+    val o by vm.overview.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(20_000)
+            val now = LocalDate.now()
+            if (now != today) today = now
+        }
     }
+    val todayText = today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH))
+
     val stats = listOf(
-        Stat("Sarees Produced", "0"), Stat("Saree Designs", "0"),
-        Stat("At Polishing", "0"), Stat("Ready for Collection", "0"),
-        Stat("Material Expenses", "₹0"), Stat("Material Dues", "₹0"),
-        Stat("Polishing Expenses", "₹0"), Stat("Polishing Dues", "₹0")
+        Stat("Sarees Produced", num(o.producedToday), "Today"),
+        Stat("Saree Designs", num(o.designs), "In catalogue"),
+        Stat("At Polishing", num(o.atPolishing), "Sarees at the shop"),
+        Stat("Ready for Collection", num(o.readyForCollection), "Sarees ready"),
+        Stat("Material Expenses", inr(o.materialExpenseToday), "Today"),
+        Stat("Material Dues", inr(o.materialDues), "Outstanding"),
+        Stat("Polishing Expenses", inr(o.polishingExpenseToday), "Today"),
+        Stat("Polishing Dues", inr(o.polishingDues), "Outstanding")
     )
-    val quick = listOf(
-        Quick("Production", Icons.Default.Build, 1),
-        Quick("Polishing", Icons.Default.Star, 2),
-        Quick("Sarees", Icons.Default.Favorite, 3),
-        Quick("Materials", Icons.Default.ShoppingCart, 4)
-    )
+
+    fun soon() {
+        Toast.makeText(context, "Coming in the next step", Toast.LENGTH_SHORT).show()
+    }
 
     Column(
         modifier = Modifier
@@ -90,7 +113,7 @@ fun HomeScreen(name: String, onNavigate: (Int) -> Unit, onMenuClick: () -> Unit)
             .background(Ivory)
             .verticalScroll(rememberScrollState())
     ) {
-        DashboardHeader(today = today, name = name, onMenuClick = onMenuClick)
+        DashboardHeader(today = todayText, name = name, onMenuClick = onMenuClick)
 
         Spacer(Modifier.height(22.dp))
 
@@ -115,14 +138,45 @@ fun HomeScreen(name: String, onNavigate: (Int) -> Unit, onMenuClick: () -> Unit)
         Reveal(300) {
             Column {
                 SectionTitle("Loom Production")
-                (1..6).toList().chunked(3).forEach { rowLooms ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        rowLooms.forEach { n -> LoomCard("Loom $n", "0", Modifier.weight(1f)) }
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.White,
+                    shadowElevation = 4.dp
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Today's production",
+                                    fontFamily = FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = Burgundy
+                                )
+                                Text("All 6 looms together", fontSize = 13.sp, color = WarmGrey)
+                            }
+                            Text(
+                                num(o.producedToday),
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 34.sp,
+                                color = AntiqueGold
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        o.producedTodayByLoom.withIndex().toList().chunked(3).forEach { rowLooms ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowLooms.forEach { (i, v) ->
+                                    LoomCard("Loom ${i + 1}", num(v), Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -132,51 +186,25 @@ fun HomeScreen(name: String, onNavigate: (Int) -> Unit, onMenuClick: () -> Unit)
 
         Reveal(450) {
             Column {
-                SectionTitle("Quick Actions")
+                SectionTitle("Records & Calculations")
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    quick.forEach { q -> QuickAction(q) { onNavigate(q.tab) } }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        Reveal(600) {
-            Column {
-                SectionTitle("Recent Activity")
-                Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
-                    shadowElevation = 4.dp
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier.width(28.dp).height(3.dp)
-                                .clip(RoundedCornerShape(2.dp)).background(AntiqueGold)
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            "No activity yet",
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 18.sp,
-                            color = Burgundy
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Actions by Pavan, Charan and Anitha will appear here.",
-                            color = WarmGrey,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    ToolTile(
+                        title = "Other Production",
+                        subtitle = "Outside looms, weekly",
+                        icon = Icons.Default.DateRange,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onOpenOtherProduction?.invoke() ?: soon() }
+                    )
+                    ToolTile(
+                        title = "Calculations",
+                        subtitle = "Loom-wise totals",
+                        icon = Icons.Default.Create,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onOpenCalculations?.invoke() ?: soon() }
+                    )
                 }
             }
         }
@@ -311,11 +339,13 @@ private fun StatCard(stat: Stat, modifier: Modifier = Modifier) {
                 stat.value,
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
-                fontSize = 26.sp,
-                color = Burgundy
+                fontSize = 24.sp,
+                color = Burgundy,
+                maxLines = 1
             )
             Spacer(Modifier.height(2.dp))
-            Text(stat.label, fontSize = 12.sp, color = WarmGrey)
+            Text(stat.label, fontSize = 13.sp, color = Charcoal, fontWeight = FontWeight.Medium)
+            Text(stat.caption, fontSize = 11.sp, color = WarmGrey)
         }
     }
 }
@@ -328,7 +358,7 @@ private fun LoomCard(name: String, value: String, modifier: Modifier = Modifier)
         color = SoftBeige
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Charcoal)
@@ -346,21 +376,36 @@ private fun LoomCard(name: String, value: String, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun QuickAction(q: Quick, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+private fun ToolTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = Color.White,
+        shadowElevation = 4.dp
     ) {
-        Box(
-            modifier = Modifier.size(58.dp).clip(CircleShape).background(SoftBeige),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(q.icon, contentDescription = q.label, tint = Burgundy, modifier = Modifier.size(26.dp))
+        Column(modifier = Modifier.padding(16.dp)) {
+            Box(
+                modifier = Modifier.size(46.dp).clip(CircleShape).background(SoftBeige),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = Burgundy, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                title,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = Burgundy
+            )
+            Text(subtitle, fontSize = 12.sp, color = WarmGrey)
         }
-        Spacer(Modifier.height(6.dp))
-        Text(q.label, fontSize = 12.sp, color = Charcoal, fontWeight = FontWeight.Medium)
     }
 }

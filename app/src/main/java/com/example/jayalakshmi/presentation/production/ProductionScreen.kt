@@ -1,6 +1,8 @@
 package com.example.jayalakshmi.presentation.production
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +58,7 @@ import com.example.jayalakshmi.ui.theme.Ivory
 import com.example.jayalakshmi.ui.theme.SoftBeige
 import com.example.jayalakshmi.ui.theme.StatusPending
 import com.example.jayalakshmi.ui.theme.WarmGrey
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -74,14 +77,29 @@ fun ProductionScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val today = LocalDate.now()
+    var today by remember { mutableStateOf(LocalDate.now()) }
 
+    // Selected day for the date selector (Today by default)
     var viewDate by remember { mutableStateOf(LocalDate.now()) }
     var showDayPicker by remember { mutableStateOf(false) }
+
+    // After midnight: if the screen was on "Today", move on to the new day
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(20_000)
+            val now = LocalDate.now()
+            if (now != today) {
+                if (viewDate == today) viewDate = now
+                today = now
+            }
+        }
+    }
 
     var showSheet by remember { mutableStateOf(false) }
     var sheetLoom by remember { mutableIntStateOf(1) }
     var sheetDate by remember { mutableStateOf(LocalDate.now()) }
+
+    var detail by remember { mutableStateOf<ProductionDetail?>(null) }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -89,6 +107,8 @@ fun ProductionScreen(
             vm.messageShown()
         }
     }
+
+    BackHandler(enabled = detail != null) { detail = null }
 
     fun openSheet(loom: Int, date: LocalDate) {
         sheetLoom = loom
@@ -115,271 +135,328 @@ fun ProductionScreen(
         ProductionCalc.weekStart(today)
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Ivory)
-    ) {
-        // ---------- Header ----------
-        Box(
+    val currentDetail = detail
+
+    if (currentDetail == null) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-                .background(Brush.verticalGradient(listOf(Burgundy, BurgundyDark)))
+                .fillMaxSize()
+                .background(Ivory)
         ) {
-            Column(
+            // ---------- Header ----------
+            Box(
                 modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(horizontal = 22.dp, vertical = 22.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+                    .background(Brush.verticalGradient(listOf(Burgundy, BurgundyDark)))
             ) {
-                Text(
-                    "Production",
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 28.sp,
-                    color = Ivory
-                )
-                Text(
-                    "Six looms  •  daily sarees",
-                    fontSize = 13.sp,
-                    color = AntiqueGold
-                )
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // ---------- Add button ----------
-            item {
-                Button(
-                    onClick = { openSheet(1, viewDate) },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Burgundy,
-                        contentColor = Ivory
-                    ),
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
+                        .statusBarsPadding()
+                        .padding(horizontal = 22.dp, vertical = 22.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Add daily production", fontSize = 16.sp)
-                }
-            }
-
-            if (state.loading) {
-                item {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = Burgundy)
-                    }
-                }
-            }
-
-            state.error?.let { err ->
-                item {
                     Text(
-                        "Could not load data: $err",
-                        color = StatusPending,
-                        fontSize = 13.sp
+                        "Production",
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 28.sp,
+                        color = Ivory
+                    )
+                    Text(
+                        "Six looms  •  daily sarees",
+                        fontSize = 13.sp,
+                        color = AntiqueGold
                     )
                 }
             }
 
-            // ---------- Day selector ----------
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = SoftBeige,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // ---------- Add button ----------
+                item {
+                    Button(
+                        onClick = { openSheet(1, viewDate) },
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Burgundy,
+                            contentColor = Ivory
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
                     ) {
-                        IconButton(onClick = { viewDate = viewDate.minusDays(1) }) {
-                            Icon(
-                                Icons.Default.ChevronLeft,
-                                contentDescription = "Previous day",
-                                tint = Burgundy
-                            )
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { showDayPicker = true }
-                                .padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add daily production", fontSize = 16.sp)
+                    }
+                }
+
+                if (state.loading) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                dayLabel,
-                                fontFamily = FontFamily.Serif,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp,
-                                color = Burgundy,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                if (isToday || isYesterday) {
-                                    viewDate.format(smallDateFormat)
-                                } else {
-                                    "Tap to pick a date"
-                                },
-                                fontSize = 11.sp,
-                                color = WarmGrey
-                            )
-                        }
-                        IconButton(
-                            onClick = { viewDate = viewDate.plusDays(1) },
-                            enabled = viewDate.isBefore(today)
-                        ) {
-                            Icon(
-                                Icons.Default.ChevronRight,
-                                contentDescription = "Next day",
-                                tint = if (viewDate.isBefore(today)) Burgundy
-                                else WarmGrey.copy(alpha = 0.4f)
-                            )
+                            CircularProgressIndicator(color = Burgundy)
                         }
                     }
                 }
-            }
 
-            // ---------- Day total ----------
-            item {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color.White,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                when {
-                                    isToday -> "Today's total"
-                                    isYesterday -> "Yesterday's total"
-                                    else -> "Day total"
-                                },
-                                fontFamily = FontFamily.Serif,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp,
-                                color = Burgundy
-                            )
-                            Text(
-                                "$loomsEntered of 6 looms entered",
-                                fontSize = 13.sp,
-                                color = WarmGrey
-                            )
-                        }
+                state.error?.let { err ->
+                    item {
                         Text(
-                            "%,d".format(dayTotal),
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 36.sp,
-                            color = AntiqueGold
+                            "Could not load data: $err",
+                            color = StatusPending,
+                            fontSize = 13.sp
                         )
                     }
                 }
-            }
 
-            // ---------- 6 loom cards ----------
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (row in 0..2) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            for (col in 0..1) {
-                                val loom = row * 2 + col + 1
-                                val entry = dayEntries.firstOrNull { it.loomNumber == loom }
-                                LoomCard(
-                                    modifier = Modifier.weight(1f),
-                                    loom = loom,
-                                    dayName = dayLabel,
-                                    dayValue = entry?.sarees,
-                                    week = thisWeek[loom - 1],
-                                    onClick = { openSheet(loom, viewDate) }
+                // ---------- Day selector ( ‹ Yesterday | Today › ) ----------
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = SoftBeige,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { viewDate = viewDate.minusDays(1) }) {
+                                Icon(
+                                    Icons.Default.ChevronLeft,
+                                    contentDescription = "Previous day",
+                                    tint = Burgundy
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { showDayPicker = true }
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    dayLabel,
+                                    fontFamily = FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp,
+                                    color = Burgundy,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    if (isToday || isYesterday) {
+                                        viewDate.format(smallDateFormat)
+                                    } else {
+                                        "Tap to pick a date"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = WarmGrey
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewDate = viewDate.plusDays(1) },
+                                enabled = viewDate.isBefore(today)
+                            ) {
+                                Icon(
+                                    Icons.Default.ChevronRight,
+                                    contentDescription = "Next day",
+                                    tint = if (viewDate.isBefore(today)) Burgundy
+                                    else WarmGrey.copy(alpha = 0.4f)
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            // ---------- Weekly summary ----------
-            item {
-                SummaryCard(
-                    title = "Weekly production",
-                    range = ProductionCalc.formatRange(state.weekStart),
-                    totals = state.weekTotals,
-                    canGoNext = !state.isCurrentWeek,
-                    onPrev = vm::previousWeek,
-                    onNext = vm::nextWeek
-                )
-            }
+                // ---------- Day total ----------
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color.White,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(20.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    when {
+                                        isToday -> "Today's total"
+                                        isYesterday -> "Yesterday's total"
+                                        else -> "Day total"
+                                    },
+                                    fontFamily = FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = Burgundy
+                                )
+                                Text(
+                                    "$loomsEntered of 6 looms entered",
+                                    fontSize = 13.sp,
+                                    color = WarmGrey
+                                )
+                            }
+                            Text(
+                                "%,d".format(dayTotal),
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 36.sp,
+                                color = AntiqueGold
+                            )
+                        }
+                    }
+                }
 
-            // ---------- Monthly summary ----------
-            item {
-                SummaryCard(
-                    title = "Monthly production",
-                    range = state.month.format(monthFormat),
-                    totals = state.monthTotals,
-                    canGoNext = !state.isCurrentMonth,
-                    onPrev = vm::previousMonth,
-                    onNext = vm::nextMonth
-                )
-            }
+                // ---------- 6 loom cards (selected date) ----------
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (row in 0..2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                for (col in 0..1) {
+                                    val loom = row * 2 + col + 1
+                                    val entry = dayEntries.firstOrNull { it.loomNumber == loom }
+                                    LoomCard(
+                                        modifier = Modifier.weight(1f),
+                                        loom = loom,
+                                        dayName = dayLabel,
+                                        dayValue = entry?.sarees,
+                                        week = thisWeek[loom - 1],
+                                        onClick = { openSheet(loom, viewDate) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
-            // ---------- Graph ----------
-            item {
-                ProductionGraph(
-                    selectedLoom = state.graphLoom,
-                    points = state.graphPoints,
-                    onSelectLoom = vm::selectGraphLoom
-                )
-            }
-
-            // ---------- History ----------
-            historyItems(
-                history = state.history,
-                filterLoom = state.filterLoom,
-                filterFrom = state.filterFrom,
-                filterTo = state.filterTo,
-                onFilterLoom = vm::setFilterLoom,
-                onFilterRange = vm::setFilterRange,
-                onClear = vm::clearFilters,
-                onEdit = { entry ->
-                    openSheet(
-                        entry.loomNumber,
-                        runCatching { LocalDate.parse(entry.date) }.getOrDefault(today)
+                // ---------- Week Production card ----------
+                item {
+                    PeriodCard(
+                        title = "Week Production",
+                        subtitle = prodWeekRange(state.weekStart),
+                        total = state.weekTotals.sum(),
+                        canGoNext = !state.isCurrentWeek,
+                        onPrev = vm::previousWeek,
+                        onNext = vm::nextWeek,
+                        onClick = { detail = ProductionDetail.Week }
                     )
                 }
+
+                // ---------- Month Production card ----------
+                item {
+                    PeriodCard(
+                        title = "Month Production",
+                        subtitle = state.month.format(monthFormat),
+                        total = state.monthTotals.sum(),
+                        canGoNext = !state.isCurrentMonth,
+                        onPrev = vm::previousMonth,
+                        onNext = vm::nextMonth,
+                        onClick = { detail = ProductionDetail.Month }
+                    )
+                }
+
+                // ---------- Production History (opens on yesterday) ----------
+                item {
+                    Surface(
+                        onClick = {
+                            detail = ProductionDetail.Day(today.minusDays(1))
+                        },
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color.White,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Production History",
+                                    fontFamily = FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = Burgundy
+                                )
+                                Text(
+                                    "Yesterday and older days, date by date",
+                                    fontSize = 13.sp,
+                                    color = WarmGrey
+                                )
+                            }
+                            Text("›", fontSize = 26.sp, color = WarmGrey)
+                        }
+                    }
+                }
+
+                // ---------- Graph ----------
+                item {
+                    ProductionGraph(
+                        selectedLoom = state.graphLoom,
+                        points = state.graphPoints,
+                        onSelectLoom = vm::selectGraphLoom
+                    )
+                }
+
+                // ---------- Report download (at the very end) ----------
+                item {
+                    ReportCard(
+                        entries = state.entries,
+                        weekStart = state.weekStart,
+                        month = state.month
+                    )
+                }
+
+                item { Spacer(Modifier.height(24.dp)) }
+            }
+        }
+    } else {
+        when (currentDetail) {
+            is ProductionDetail.Week -> PeriodDetailScreen(
+                title = "Week Production",
+                periodLabel = prodWeekRange(state.weekStart),
+                totals = state.weekTotals,
+                canGoNext = !state.isCurrentWeek,
+                onPrev = vm::previousWeek,
+                onNext = vm::nextWeek,
+                onBack = { detail = null }
             )
 
-            // ---------- Report download (at the very end) ----------
-            item {
-                ReportCard(
-                    entries = state.entries,
-                    weekStart = state.weekStart,
-                    month = state.month
-                )
-            }
+            is ProductionDetail.Month -> PeriodDetailScreen(
+                title = "Month Production",
+                periodLabel = state.month.format(monthFormat),
+                totals = state.monthTotals,
+                canGoNext = !state.isCurrentMonth,
+                onPrev = vm::previousMonth,
+                onNext = vm::nextMonth,
+                onBack = { detail = null }
+            )
 
-            item { Spacer(Modifier.height(24.dp)) }
+            // Production History (unchanged)
+            is ProductionDetail.Day -> HistoryScreen(
+                date = currentDetail.date,
+                today = today,
+                entries = state.entries.filter { it.date == currentDetail.date.toString() },
+                onDateChange = { picked ->
+                    detail = ProductionDetail.Day(if (picked.isAfter(today)) today else picked)
+                },
+                onBack = { detail = null },
+                onOpenLoom = { loom -> openSheet(loom, currentDetail.date) }
+            )
         }
     }
 
     if (showDayPicker) {
         PickDateDialog(
             initial = viewDate,
-            onPicked = { viewDate = it },
+            onPicked = { viewDate = if (it.isAfter(today)) today else it },
             onDismiss = { showDayPicker = false }
         )
     }
@@ -412,8 +489,9 @@ private fun LoomCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(24.dp),
-        color = Color.White,
-        shadowElevation = 4.dp
+        color = LoomBoxColor,
+        border = BorderStroke(1.dp, LoomBoxBorder),
+        shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
