@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,10 +35,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.jayalakshmi.data.MaterialPurchase
+import com.example.jayalakshmi.data.calcTotal
+import com.example.jayalakshmi.data.derivePrice
+import com.example.jayalakshmi.data.fmtPrice
+import com.example.jayalakshmi.data.priceKey
+import com.example.jayalakshmi.data.priceLabel
 import com.example.jayalakshmi.ui.theme.AntiqueGold
 import com.example.jayalakshmi.ui.theme.Burgundy
 import com.example.jayalakshmi.ui.theme.Ivory
+import com.example.jayalakshmi.ui.theme.StatusPaid
 import com.example.jayalakshmi.ui.theme.StatusPartial
+import com.example.jayalakshmi.ui.theme.StatusPending
 import java.time.LocalDate
 
 @Composable
@@ -47,7 +55,8 @@ fun PurchaseSheet(
     userName: String,
     onSave: (
         date: LocalDate, material: String, supplier: String, quantity: Double,
-        unit: String, total: Long, buyer: String, note: String
+        unit: String, pricePerKg: Double, total: Long, buyer: String, note: String,
+        balance: Long
     ) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -63,10 +72,49 @@ fun PurchaseSheet(
     var supplier by remember { mutableStateOf(existing?.supplier ?: "") }
     var qty by remember { mutableStateOf(existing?.let { fmtQty(it.quantity) } ?: "") }
     var unit by remember { mutableStateOf(existing?.unit ?: "kg") }
-    var total by remember { mutableStateOf(existing?.totalAmount?.toString() ?: "") }
+    var price by remember {
+        mutableStateOf(
+            existing?.let {
+                if (it.pricePerKg > 0) fmtPrice(it.pricePerKg)
+                else derivePrice(it.totalAmount, it.quantity, it.unit)   // old records
+            } ?: ""
+        )
+    }
     // Not selectable: old records keep their saved value, new ones use the logged-in name
     val buyer = existing?.purchasedBy?.takeIf { it.isNotBlank() } ?: userName
     var note by remember { mutableStateOf(existing?.note ?: "") }
+
+    // Payment (new purchases only): Cash Paid by default
+    var balancePending by remember { mutableStateOf(false) }
+    var balanceText by remember { mutableStateOf("") }
+
+    // An old purchase keeps its saved total until quantity/unit/price are changed
+    var touched by remember { mutableStateOf(existing == null) }
+    var priceEdited by remember { mutableStateOf(existing != null) }
+
+    // Legacy materials (e.g. Threads) stay selectable when editing an old record
+    val materialOptions = MaterialPurchase.MATERIALS +
+            listOfNotNull(
+                existing?.material?.takeIf { it.isNotBlank() && it !in MaterialPurchase.MATERIALS }
+            )
+
+    // Remembered price for this material
+    val key = priceKey(material, unit)
+    val saved = state.prices[key]
+    LaunchedEffect(key) {
+        if (existing == null) {
+            priceEdited = false
+            price = state.prices[key]?.let { fmtPrice(it) } ?: ""
+        }
+    }
+    LaunchedEffect(saved) {
+        if (existing == null && !priceEdited) price = saved?.let { fmtPrice(it) } ?: ""
+    }
+
+    val total: Long =
+        if (existing != null && !touched) existing.totalAmount else calcTotal(qty, unit, price)
+    val balance: Long = if (balancePending) (balanceText.toLongOrNull() ?: 0L) else 0L
+    val paid = (total - balance).coerceAtLeast(0L)
 
     CloseOnSuccess(state.message, state.saving, onDismiss)
 
@@ -94,7 +142,7 @@ fun PurchaseSheet(
 
             FieldLabel("Material")
             ChipRow {
-                MaterialPurchase.MATERIALS.forEach { m ->
+                materialOptions.forEach { m ->
                     SelectChip(m, material == m) { material = m }
                 }
             }
@@ -127,7 +175,10 @@ fun PurchaseSheet(
                     onValueChange = {
                         if (it.length <= 8 && it.count { c -> c == '.' } <= 1 &&
                             it.all { c -> c.isDigit() || c == '.' }
-                        ) qty = it
+                        ) {
+                            qty = it
+                            touched = true
+                        }
                     },
                     label = { Text("Quantity") },
                     singleLine = true,
@@ -138,7 +189,12 @@ fun PurchaseSheet(
                 )
                 OutlinedTextField(
                     value = unit,
-                    onValueChange = { if (it.length <= 12) unit = it },
+                    onValueChange = {
+                        if (it.length <= 12) {
+                            unit = it
+                            touched = true
+                        }
+                    },
                     label = { Text("Unit") },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -148,17 +204,49 @@ fun PurchaseSheet(
             }
             Spacer(Modifier.height(8.dp))
             ChipRow {
-                MaterialPurchase.UNITS.forEach { u -> SelectChip(u, unit == u) { unit = u } }
+                MaterialPurchase.UNITS.forEach { u ->
+                    SelectChip(u, unit == u) {
+                        unit = u
+                        touched = true
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
 
+            // Price per 1 kg (editable, remembered per material)
             OutlinedTextField(
-                value = total,
-                onValueChange = { if (it.length <= 9 && it.all { c -> c.isDigit() }) total = it },
-                label = { Text("Total amount") },
+                value = price,
+                onValueChange = {
+                    if (it.length <= 8 && it.count { c -> c == '.' } <= 1 &&
+                        it.all { c -> c.isDigit() || c == '.' }
+                    ) {
+                        price = it
+                        priceEdited = true
+                        touched = true
+                    }
+                },
+                label = { Text(priceLabel(unit)) },
                 prefix = { Text("₹ ") },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(16.dp),
+                colors = fieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
+
+            // Total (automatic, read-only)
+            OutlinedTextField(
+                value = if (total > 0) rupees(total) else "",
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Total amount") },
+                supportingText = {
+                    if (total > 0 && (existing == null || touched)) {
+                        Text("${qty.trim()} ${unit.trim()} × ₹${price.trim()}")
+                    }
+                },
+                singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = fieldColors(),
                 modifier = Modifier.fillMaxWidth()
@@ -170,6 +258,52 @@ fun PurchaseSheet(
                     color = StatusPartial,
                     fontSize = 12.sp
                 )
+            }
+
+            // Payment details (new purchases only; existing ones use "Add payment")
+            if (existing == null) {
+                Spacer(Modifier.height(16.dp))
+                FieldLabel("Payment")
+                ChipRow {
+                    SelectChip("Cash Paid", !balancePending) {
+                        balancePending = false
+                        balanceText = ""
+                    }
+                    SelectChip("Balance pending", balancePending) { balancePending = true }
+                }
+                if (balancePending) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = balanceText,
+                        onValueChange = {
+                            if (it.length <= 9 && it.all { c -> c.isDigit() }) balanceText = it
+                        },
+                        label = { Text("Balance amount") },
+                        prefix = { Text("₹ ") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = fieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (total > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Text(
+                            "Paid ${rupees(paid)}",
+                            color = StatusPaid,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Balance ${rupees(balance)}",
+                            color = if (balance > 0) StatusPending else StatusPaid,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
 
@@ -190,7 +324,7 @@ fun PurchaseSheet(
                     onSave(
                         date, material, supplier,
                         qty.toDoubleOrNull() ?: 0.0, unit,
-                        total.toLongOrNull() ?: 0L, buyer, note
+                        price.toDoubleOrNull() ?: 0.0, total, buyer, note, balance
                     )
                 },
                 enabled = !state.saving,

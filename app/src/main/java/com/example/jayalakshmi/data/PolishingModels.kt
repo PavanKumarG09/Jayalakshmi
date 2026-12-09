@@ -2,6 +2,16 @@ package com.example.jayalakshmi.data
 
 const val INITIAL_PAYMENT_NOTE = "Paid at the time of giving"
 
+const val POLISH_SINGLE = "Single Polish"
+const val POLISH_DOUBLE = "Double Polish"
+val POLISH_TYPES = listOf(POLISH_SINGLE, POLISH_DOUBLE)
+
+fun polishRate(type: String): Long = when (type) {
+    POLISH_SINGLE -> 18L
+    POLISH_DOUBLE -> 23L
+    else -> 0L
+}
+
 enum class CollectStatus { SENT, READY, PARTIAL, COLLECTED }
 
 data class PolishingBatch(
@@ -10,6 +20,8 @@ data class PolishingBatch(
     val date: String = "",             // yyyy-MM-dd, date given for polishing
     val loomNumber: Int = 0,           // 0 = combined production (new). 1..6 only on older entries
     val quantity: Int = 0,
+    val polishType: String = "",       // "Single Polish" / "Double Polish"; "" on old records
+    val ratePerSaree: Long = 0L,       // rate used when saved; 0 on old records
     val provider: String = "",
     val totalAmount: Long = 0L,
     val paidAmount: Long = 0L,         // changed only by payment records

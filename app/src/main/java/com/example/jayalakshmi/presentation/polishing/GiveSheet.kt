@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.jayalakshmi.data.POLISH_TYPES
+import com.example.jayalakshmi.data.polishRate
 import com.example.jayalakshmi.ui.theme.AntiqueGold
 import com.example.jayalakshmi.ui.theme.Burgundy
 import com.example.jayalakshmi.ui.theme.Ivory
@@ -22,24 +24,32 @@ fun GiveSheet(
     initialDate: LocalDate,
     userName: String,
     onSave: (
-        date: LocalDate, quantity: Int, shop: String,
-        total: Long, paidNow: Long, mode: String, note: String
+        date: LocalDate, quantity: Int, polishType: String, shop: String,
+        paidNow: Long, mode: String, note: String
     ) -> Unit,
     onDismiss: () -> Unit
 ) {
     var date by remember { mutableStateOf(initialDate) }
     var qty by remember { mutableStateOf("") }
+    var polishType by remember { mutableStateOf("") }
     var shop by remember { mutableStateOf("") }
-    var total by remember { mutableStateOf("") }
     var paid by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf("Cash") }
     var note by remember { mutableStateOf("") }
 
     val available = maxOf(0, state.available())
     val qtyI = qty.toIntOrNull() ?: 0
-    val totalL = total.toLongOrNull() ?: 0L
+    val rate = polishRate(polishType)
+    val totalL = qtyI * rate
     val paidL = paid.toLongOrNull() ?: 0L
     val balance = totalL - paidL
+
+    // If quantity or polish type changes and paid becomes more than the total, bring it down
+    LaunchedEffect(totalL) {
+        if ((paid.toLongOrNull() ?: 0L) > totalL) {
+            paid = if (totalL > 0L) totalL.toString() else ""
+        }
+    }
 
     FormSheet(title = "Give sarees for polishing", onDismiss = onDismiss) {
 
@@ -72,6 +82,12 @@ fun GiveSheet(
             )
         }
 
+        Text("Polish type", color = WarmGrey, fontSize = 13.sp)
+        ChoiceRow(
+            POLISH_TYPES.map { "$it – ₹${polishRate(it)}" },
+            POLISH_TYPES.firstOrNull { it == polishType }?.let { "$it – ₹${polishRate(it)}" }
+        ) { label -> polishType = POLISH_TYPES.first { label.startsWith(it) } }
+
         OutlinedTextField(
             value = shop,
             onValueChange = { shop = it },
@@ -84,8 +100,19 @@ fun GiveSheet(
             ChoiceRow(state.providers, shop.takeIf { it in state.providers }) { shop = it }
         }
 
-        NumberField(total, "Polishing cost (₹)", 8) { total = it }
-        NumberField(paid, "Amount paid now (₹)", 8) { paid = it }
+        // Automatic total
+        StatTile(
+            label = if (rate > 0L) "Total polishing cost  ($qtyI × ₹$rate)"
+            else "Total polishing cost (select polish type)",
+            value = rupee(totalL),
+            modifier = Modifier.fillMaxWidth(),
+            valueColor = Burgundy
+        )
+
+        NumberField(paid, "Amount paid now (₹)", 8) { v ->
+            val n = v.toLongOrNull() ?: 0L
+            paid = if (n > totalL) (if (totalL > 0L) totalL.toString() else "") else v
+        }
 
         if (paidL > 0L) {
             Text("Payment mode", color = WarmGrey, fontSize = 13.sp)
@@ -96,22 +123,13 @@ fun GiveSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Balance to pay", color = WarmGrey, fontSize = 14.sp)
-            if (paidL > totalL) {
-                Text(
-                    "Paid is more than the cost",
-                    color = StatusPending,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
-                )
-            } else {
-                Text(
-                    rupee(balance),
-                    color = if (balance > 0L) StatusPending else StatusPaid,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            }
+            Text("Remaining balance", color = WarmGrey, fontSize = 14.sp)
+            Text(
+                rupee(maxOf(0L, balance)),
+                color = if (balance > 0L) StatusPending else StatusPaid,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
         }
 
         OutlinedTextField(
@@ -123,7 +141,7 @@ fun GiveSheet(
         )
 
         Button(
-            onClick = { onSave(date, qtyI, shop, totalL, paidL, mode, note) },
+            onClick = { onSave(date, qtyI, polishType, shop, paidL, mode, note) },
             enabled = !state.saving,
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(

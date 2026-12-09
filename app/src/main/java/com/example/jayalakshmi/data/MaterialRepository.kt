@@ -11,6 +11,7 @@ class MaterialRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
     private val col = db.collection("materialPurchases")
+    private val priceCol = db.collection("materialPrices")
 
     fun observePurchases(): Flow<List<MaterialPurchase>> = callbackFlow {
         val reg = col.addSnapshotListener { snap, err ->
@@ -20,8 +21,26 @@ class MaterialRepository(
             }
             val list = snap?.documents?.mapNotNull { d ->
                 d.toObject(MaterialPurchase::class.java)?.copy(id = d.id)
+            }?.map { p ->
+                // old records saved as "Kalabath" now show as "Weaving Jari"
+                if (p.material == "Kalabath") p.copy(material = "Weaving Jari") else p
             } ?: emptyList()
             trySend(list)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    /** Saved price per material, keyed by priceKey(). */
+    fun observePrices(): Flow<Map<String, Double>> = callbackFlow {
+        val reg = priceCol.addSnapshotListener { snap, err ->
+            if (err != null) {
+                close(err)
+                return@addSnapshotListener
+            }
+            val map = snap?.documents
+                ?.associate { it.id to (it.getDouble("pricePerKg") ?: 0.0) }
+                ?.filterValues { it > 0.0 } ?: emptyMap()
+            trySend(map)
         }
         awaitClose { reg.remove() }
     }
@@ -41,20 +60,30 @@ class MaterialRepository(
         awaitClose { reg.remove() }
     }
 
+    /**
+     * Saves the purchase, the payment made at the shop (if any) and the remembered
+     * price in one atomic batch.
+     */
     suspend fun addPurchase(
         date: String,
         material: String,
         supplier: String,
         quantity: Double,
         unit: String,
+        pricePerKg: Double,
         totalAmount: Long,
         purchasedBy: String,
         note: String,
+        balance: Long,
         userName: String
     ): Result<Unit> = try {
         val ref = col.document()
         val now = System.currentTimeMillis()
-        ref.set(
+        val paid = (totalAmount - balance).coerceIn(0L, totalAmount)
+        val batch = db.batch()
+
+        batch.set(
+            ref,
             MaterialPurchase(
                 id = ref.id,
                 date = date,
@@ -62,8 +91,9 @@ class MaterialRepository(
                 supplier = supplier,
                 quantity = quantity,
                 unit = unit,
+                pricePerKg = pricePerKg,
                 totalAmount = totalAmount,
-                paidAmount = 0L,
+                paidAmount = paid,
                 purchasedBy = purchasedBy,
                 note = note,
                 createdBy = userName,
@@ -71,13 +101,45 @@ class MaterialRepository(
                 updatedBy = userName,
                 updatedAt = now
             )
-        ).await()
+        )
+
+        // Amount paid at the shop appears in the payment history like any other payment
+        if (paid > 0L) {
+            val payRef = ref.collection("payments").document()
+            batch.set(
+                payRef,
+                MaterialPayment(
+                    id = payRef.id,
+                    purchaseId = ref.id,
+                    type = "payment",
+                    amount = paid,
+                    date = date,
+                    mode = "Cash",
+                    note = "Paid at purchase",
+                    createdBy = userName,
+                    createdAt = now
+                )
+            )
+        }
+
+        // Remember this price for next time (only new purchases update it)
+        batch.set(
+            priceCol.document(priceKey(material, unit)),
+            mapOf(
+                "material" to material,
+                "pricePerKg" to pricePerKg,
+                "updatedBy" to userName,
+                "updatedAt" to now
+            )
+        )
+
+        batch.commit().await()
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
     }
 
-    /** Edit a purchase. The paid amount is never touched here. */
+    /** Edit a purchase. The paid amount and the remembered price are never touched here. */
     suspend fun updatePurchase(
         id: String,
         date: String,
@@ -85,6 +147,7 @@ class MaterialRepository(
         supplier: String,
         quantity: Double,
         unit: String,
+        pricePerKg: Double,
         totalAmount: Long,
         purchasedBy: String,
         note: String,
@@ -108,6 +171,7 @@ class MaterialRepository(
                     "supplier" to supplier,
                     "quantity" to quantity,
                     "unit" to unit,
+                    "pricePerKg" to pricePerKg,
                     "totalAmount" to totalAmount,
                     "purchasedBy" to purchasedBy,
                     "note" to note,

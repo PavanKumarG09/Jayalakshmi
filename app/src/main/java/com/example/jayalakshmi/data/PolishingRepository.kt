@@ -128,21 +128,24 @@ class PolishingRepository(
      * One transaction: checks the available sarees (all 6 looms combined), gives the
      * next batch number (PB-001...), saves the batch, saves the amount paid now as the
      * first payment record, and adds the quantity to the "given" counter.
+     * Total cost = quantity x rate of the chosen polish type.
      * requestId makes the save safe against double taps and retries.
      */
     suspend fun createBatch(
         requestId: String,
         date: String,
         quantity: Int,
+        polishType: String,
         provider: String,
-        totalAmount: Long,
         initialPaid: Long,
         payMode: String,
         note: String,
         userName: String
     ): Result<String> = attempt {
         if (quantity <= 0) throw IllegalStateException("Enter the number of sarees")
-        if (totalAmount <= 0L) throw IllegalStateException("Enter the polishing cost")
+        val rate = polishRate(polishType)
+        if (rate <= 0L) throw IllegalStateException("Select Single Polish or Double Polish")
+        val totalAmount = quantity * rate
         if (initialPaid < 0L || initialPaid > totalAmount) {
             throw IllegalStateException("Amount paid cannot be more than the polishing cost")
         }
@@ -179,6 +182,8 @@ class PolishingRepository(
                     date = date,
                     loomNumber = 0,
                     quantity = quantity,
+                    polishType = polishType,
+                    ratePerSaree = rate,
                     provider = provider,
                     totalAmount = totalAmount,
                     paidAmount = initialPaid,

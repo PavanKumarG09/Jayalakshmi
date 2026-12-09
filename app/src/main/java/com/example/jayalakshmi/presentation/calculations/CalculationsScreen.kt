@@ -1,9 +1,16 @@
+
 package com.example.jayalakshmi.presentation.calculations
 
 import android.app.DatePickerDialog
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,19 +53,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.jayalakshmi.data.CalcExpression
 import com.example.jayalakshmi.data.LoomCalcEntry
 import com.example.jayalakshmi.data.LoomCalculationRepository
 import com.example.jayalakshmi.ui.theme.AntiqueGold
@@ -70,8 +79,6 @@ import com.example.jayalakshmi.ui.theme.WarmGrey
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
-import java.math.BigDecimal
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -79,44 +86,39 @@ import java.util.Date
 import java.util.Locale
 
 class CalculationsViewModel : ViewModel() {
-    val entries: StateFlow<List<LoomCalcEntry>> = LoomCalculationRepository.observeAll()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val entries: StateFlow<List<LoomCalcEntry>> =
+        LoomCalculationRepository.observeAll()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 }
-
-private val INDIA: Locale = Locale.Builder().setLanguage("en").setRegion("IN").build()
 
 /** The only predefined item names. Anything else is typed by the user. */
 private val PRESET_ITEMS = listOf("Item", "Jari", "Wrap")
 
 private val DANGER = Color(0xFFB3261E)
 
-private fun inrPaise(p: Long): String {
-    val neg = p < 0
-    val abs = if (neg) -p else p
-    val nf = NumberFormat.getNumberInstance(INDIA)
-    nf.maximumFractionDigits = 2
-    nf.minimumFractionDigits = if (abs % 100L == 0L) 0 else 2
-    val text = "₹" + nf.format(BigDecimal(abs).movePointLeft(2))
-    return if (neg) "-$text" else text
-}
-
-private fun shortDate(iso: String): String = try {
-    LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("dd MMM", Locale.ENGLISH))
-} catch (e: Exception) { iso }
-
 private fun fullDate(iso: String): String = try {
-    LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
-} catch (e: Exception) { iso }
+    LocalDate.parse(iso).format(
+        DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)
+    )
+} catch (e: Exception) {
+    iso
+}
 
 private fun fmtDateTime(ms: Long): String =
     if (ms <= 0L) "just now"
     else SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH).format(Date(ms))
 
-private fun pickDate(context: Context, initial: LocalDate, onPick: (LocalDate) -> Unit) {
+private fun pickDate(
+    context: Context,
+    initial: LocalDate,
+    onPick: (LocalDate) -> Unit
+) {
     DatePickerDialog(
         context,
         { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) },
-        initial.year, initial.monthValue - 1, initial.dayOfMonth
+        initial.year,
+        initial.monthValue - 1,
+        initial.dayOfMonth
     ).show()
 }
 
@@ -129,11 +131,18 @@ fun CalculationsScreen(
     val entries by vm.entries.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    BackHandler { if (selected != null) selected = null else onBack() }
+    BackHandler {
+        if (selected != null) selected = null else onBack()
+    }
 
     val loom = selected
+
     if (loom == null) {
-        LoomListContent(entries = entries, onOpen = { selected = it }, onBack = onBack)
+        LoomListContent(
+            entries = entries,
+            onOpen = { selected = it },
+            onBack = onBack
+        )
     } else {
         LoomDetailContent(
             loom = loom,
@@ -145,7 +154,11 @@ fun CalculationsScreen(
 }
 
 @Composable
-private fun CalcHeader(title: String, subtitle: String, onBack: () -> Unit) {
+private fun CalcHeader(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -153,16 +166,23 @@ private fun CalcHeader(title: String, subtitle: String, onBack: () -> Unit) {
             .background(Brush.verticalGradient(listOf(Burgundy, BurgundyDark)))
     ) {
         Row(
-            modifier = Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 20.dp),
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(42.dp).clip(CircleShape).clickable { onBack() },
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable { onBack() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.ArrowBack, "Back", tint = AntiqueGold)
             }
+
             Spacer(Modifier.size(8.dp))
+
             Column {
                 Text(
                     title,
@@ -184,7 +204,8 @@ private fun LoomListContent(
     onBack: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().background(Ivory)) {
-        CalcHeader("Calculations", "Pick a loom to view or add calculations", onBack)
+        CalcHeader("Calculations", "Pick a loom to view or add data", onBack)
+
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -193,9 +214,13 @@ private fun LoomListContent(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             (1..6).forEach { n ->
-                val list = entries.filter { it.loom == n }
-                val total = list.sumOf { it.totalPaise }
-                Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 3.dp) {
+                val count = entries.count { it.loom == n }
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White,
+                    shadowElevation = 3.dp
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -213,20 +238,13 @@ private fun LoomListContent(
                                 color = Burgundy
                             )
                             Text(
-                                if (list.size == 1) "1 entry" else "${list.size} entries",
+                                if (count == 1) "1 entry" else "$count entries",
                                 fontSize = 13.sp,
                                 color = WarmGrey
                             )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                inrPaise(total),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = AntiqueGold
-                            )
-                            Text("  ›", fontSize = 26.sp, color = Burgundy)
-                        }
+
+                        Text("›", fontSize = 26.sp, color = Burgundy)
                     }
                 }
             }
@@ -242,16 +260,19 @@ private fun LoomDetailContent(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LoomCalcEntry?>(null) }
     var deleting by remember { mutableStateOf<LoomCalcEntry?>(null) }
     var deleteBusy by remember { mutableStateOf(false) }
+    var viewingPhoto by remember { mutableStateOf<LoomCalcEntry?>(null) }
 
-    val sorted = entries.sortedWith(compareBy<LoomCalcEntry>({ it.date }, { it.createdAt }))
-    val grandTotal = entries.sumOf { it.totalPaise }
+    val sorted = entries.sortedWith(
+        compareBy<LoomCalcEntry>({ it.date }, { it.createdAt })
+    )
 
     Column(modifier = Modifier.fillMaxSize().background(Ivory)) {
-        CalcHeader("Loom $loom", "Calculations", onBack)
+        CalcHeader("Loom $loom", "Data", onBack)
 
         Column(
             modifier = Modifier
@@ -260,25 +281,6 @@ private fun LoomDetailContent(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(shape = RoundedCornerShape(22.dp), color = Color.White, shadowElevation = 4.dp) {
-                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text(
-                        "Overall Total",
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = Burgundy
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(inrPaise(grandTotal), fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Charcoal)
-                    Text(
-                        if (entries.size == 1) "1 calculation" else "${entries.size} calculations",
-                        fontSize = 12.sp,
-                        color = WarmGrey
-                    )
-                }
-            }
-
             Button(
                 onClick = { showAdd = true },
                 modifier = Modifier.fillMaxWidth(),
@@ -286,29 +288,18 @@ private fun LoomDetailContent(
             ) {
                 Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
-                Text("Add Calculation")
+                Text("Add Data")
             }
 
-            Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 3.dp) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White,
+                shadowElevation = 3.dp
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(SoftBeige)
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        Text("Date", Modifier.weight(0.9f), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Burgundy)
-                        Text("Particulars", Modifier.weight(1.1f), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Burgundy)
-                        Text("Calculation", Modifier.weight(1.4f), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Burgundy)
-                        Text(
-                            "Total", Modifier.weight(1.3f), fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp, color = Burgundy, textAlign = TextAlign.End
-                        )
-                    }
-
                     if (sorted.isEmpty()) {
                         Text(
-                            "No calculations for Loom $loom yet.",
+                            "No data for Loom $loom yet.",
                             color = WarmGrey,
                             fontSize = 14.sp,
                             modifier = Modifier.padding(20.dp)
@@ -316,32 +307,44 @@ private fun LoomDetailContent(
                     }
 
                     sorted.forEach { e ->
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(0.9f)) {
-                                    Text(shortDate(e.date), fontSize = 13.sp, color = Charcoal)
-                                    Text(e.date.take(4), fontSize = 10.sp, color = WarmGrey)
-                                }
-                                Text(e.particulars, Modifier.weight(1.1f), fontSize = 13.sp, color = Charcoal)
-                                Text(e.expression, Modifier.weight(1.4f), fontSize = 13.sp, color = Charcoal)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                fullDate(e.date),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = Burgundy
+                            )
+
+                            Spacer(Modifier.height(4.dp))
+
+                            Text(
+                                e.particulars,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Charcoal
+                            )
+
+                            if (e.expression.isNotBlank()) {
                                 Text(
-                                    inrPaise(e.totalPaise), Modifier.weight(1.3f),
-                                    fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                    color = Burgundy, textAlign = TextAlign.End
+                                    e.expression,
+                                    fontSize = 14.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Charcoal
                                 )
                             }
+
+                            Spacer(Modifier.height(4.dp))
+
                             Text(
-                                "by ${e.recordedBy} · ${fmtDateTime(e.createdAt)}",
+                                "${e.lastChangedBy} · ${fmtDateTime(e.lastChangedAt)}",
                                 fontSize = 10.sp,
                                 color = WarmGrey
                             )
-                            if (e.editedBy.isNotBlank()) {
-                                Text(
-                                    "edited by ${e.editedBy} · ${fmtDateTime(e.updatedAt)}",
-                                    fontSize = 10.sp,
-                                    color = WarmGrey
-                                )
-                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End
@@ -355,6 +358,19 @@ private fun LoomDetailContent(
                                         .clickable { editing = e }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
+
+                                if (e.photo.isNotBlank()) {
+                                    Text(
+                                        "View Photo",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AntiqueGold,
+                                        modifier = Modifier
+                                            .clickable { viewingPhoto = e }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+
                                 Text(
                                     "Delete",
                                     fontSize = 13.sp,
@@ -366,17 +382,13 @@ private fun LoomDetailContent(
                                 )
                             }
                         }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(SoftBeige))
-                    }
 
-                    if (sorted.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Total", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Charcoal)
-                            Text(inrPaise(grandTotal), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Burgundy)
-                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(SoftBeige)
+                        )
                     }
                 }
             }
@@ -384,58 +396,106 @@ private fun LoomDetailContent(
     }
 
     if (showAdd) {
-        CalculationDialog(
+        DataDialog(
             loom = loom,
             userName = userName,
             existing = null,
             onDismiss = { showAdd = false },
-            onSave = { date, particulars, expression, paise, done ->
+            onSave = { date, particulars, data, photoUri, _, done ->
                 LoomCalculationRepository.addEntry(
-                    loom, date.toString(), particulars, expression, paise, userName
+                    context,
+                    loom,
+                    date.toString(),
+                    particulars,
+                    data,
+                    photoUri,
+                    userName
                 ) { ok ->
                     done()
-                    if (ok) showAdd = false
-                    else Toast.makeText(
-                        context, "Could not save. Check internet and Firestore rules", Toast.LENGTH_LONG
-                    ).show()
+                    if (ok) {
+                        showAdd = false
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "Could not save. Check internet and Firestore rules.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
         )
     }
 
     val toEdit = editing
+
     if (toEdit != null) {
-        CalculationDialog(
+        DataDialog(
             loom = loom,
             userName = userName,
             existing = toEdit,
             onDismiss = { editing = null },
-            onSave = { date, particulars, expression, paise, done ->
+            onSave = { date, particulars, data, photoUri, removePhoto, done ->
                 LoomCalculationRepository.updateEntry(
-                    toEdit.id, date.toString(), particulars, expression, paise, userName
+                    context,
+                    toEdit,
+                    date.toString(),
+                    particulars,
+                    data,
+                    photoUri,
+                    removePhoto,
+                    userName
                 ) { ok ->
                     done()
-                    if (ok) editing = null
-                    else Toast.makeText(
-                        context, "Could not update. Check internet and Firestore rules", Toast.LENGTH_LONG
-                    ).show()
+                    if (ok) {
+                        editing = null
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "Could not update. Check internet and Firestore rules.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             }
         )
     }
 
+    val photoEntry = viewingPhoto
+
+    if (photoEntry != null) {
+        PhotoViewDialog(
+            entry = photoEntry,
+            onDismiss = { viewingPhoto = null }
+        )
+    }
+
     val toDelete = deleting
+
     if (toDelete != null) {
         AlertDialog(
             onDismissRequest = { if (!deleteBusy) deleting = null },
-            title = { Text("Delete this calculation?", fontFamily = FontFamily.Serif, color = Burgundy) },
+            title = {
+                Text(
+                    "Delete this entry?",
+                    fontFamily = FontFamily.Serif,
+                    color = Burgundy
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${fullDate(toDelete.date)} · ${toDelete.particulars}", color = Charcoal)
-                    Text("${toDelete.expression} = ${inrPaise(toDelete.totalPaise)}", color = Charcoal)
-                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "This will permanently remove it from Loom $loom and its total. This cannot be undone.",
+                        "${fullDate(toDelete.date)} · ${toDelete.particulars}",
+                        color = Charcoal
+                    )
+
+                    if (toDelete.expression.isNotBlank()) {
+                        Text(toDelete.expression, color = Charcoal)
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Text(
+                        "This will permanently remove it from Loom $loom. This cannot be undone.",
                         fontSize = 13.sp,
                         color = WarmGrey
                     )
@@ -446,19 +506,31 @@ private fun LoomDetailContent(
                     enabled = !deleteBusy,
                     onClick = {
                         deleteBusy = true
-                        LoomCalculationRepository.deleteEntry(toDelete.id) { ok ->
+
+                        LoomCalculationRepository.deleteEntry(toDelete) { ok ->
                             deleteBusy = false
-                            if (ok) deleting = null
-                            else Toast.makeText(
-                                context, "Could not delete. Check internet and Firestore rules", Toast.LENGTH_LONG
-                            ).show()
+
+                            if (ok) {
+                                deleting = null
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Could not delete. Check internet and Firestore rules.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DANGER)
-                ) { Text(if (deleteBusy) "Deleting..." else "Delete") }
+                ) {
+                    Text(if (deleteBusy) "Deleting..." else "Delete")
+                }
             },
             dismissButton = {
-                TextButton(onClick = { deleting = null }, enabled = !deleteBusy) {
+                TextButton(
+                    onClick = { deleting = null },
+                    enabled = !deleteBusy
+                ) {
                     Text("Cancel", color = WarmGrey)
                 }
             }
@@ -466,34 +538,127 @@ private fun LoomDetailContent(
     }
 }
 
-/** Used for both adding a new entry (existing = null) and editing a saved one. */
+/** Displays the Base64 photo stored directly in Firestore. */
 @Composable
-private fun CalculationDialog(
+private fun PhotoViewDialog(
+    entry: LoomCalcEntry,
+    onDismiss: () -> Unit
+) {
+    var image by remember(entry.id) { mutableStateOf<ImageBitmap?>(null) }
+    var failed by remember(entry.id) { mutableStateOf(false) }
+
+    LaunchedEffect(entry.photo) {
+        image = null
+        failed = false
+
+        try {
+            if (entry.photo.isBlank()) {
+                failed = true
+            } else {
+                val bytes = Base64.decode(entry.photo, Base64.DEFAULT)
+                val bitmap = BitmapFactory.decodeByteArray(
+                    bytes,
+                    0,
+                    bytes.size
+                )
+
+                if (bitmap != null) {
+                    image = bitmap.asImageBitmap()
+                } else {
+                    failed = true
+                }
+            }
+        } catch (e: Exception) {
+            failed = true
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                "${fullDate(entry.date)} · ${entry.particulars}",
+                fontFamily = FontFamily.Serif,
+                color = Burgundy,
+                fontSize = 16.sp
+            )
+        },
+        text = {
+            when {
+                image != null -> Image(
+                    bitmap = image!!,
+                    contentDescription = "Attached photo",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                failed -> Text(
+                    "Could not display the photo.",
+                    color = DANGER
+                )
+
+                else -> Text(
+                    "Loading photo...",
+                    color = WarmGrey
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = Burgundy)
+            }
+        }
+    )
+}
+
+/**
+ * Used for adding new data and editing saved entries.
+ * Data is saved exactly as typed. Nothing is calculated.
+ */
+@Composable
+private fun DataDialog(
     loom: Int,
     userName: String,
     existing: LoomCalcEntry?,
     onDismiss: () -> Unit,
-    onSave: (LocalDate, String, String, Long, () -> Unit) -> Unit
+    onSave: (LocalDate, String, String, Uri?, Boolean, () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
+
     var date by remember {
         mutableStateOf(
-            existing?.let { runCatching { LocalDate.parse(it.date) }.getOrNull() } ?: LocalDate.now()
+            existing?.let {
+                runCatching { LocalDate.parse(it.date) }.getOrNull()
+            } ?: LocalDate.now()
         )
     }
+
     var particulars by remember { mutableStateOf(existing?.particulars ?: "") }
-    var expr by remember { mutableStateOf(existing?.expression ?: "") }
+    var data by remember { mutableStateOf(existing?.expression ?: "") }
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var removeExisting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
-    val result: BigDecimal? = if (expr.isBlank()) null else CalcExpression.evaluate(expr)
-    val paise: Long? = result?.let { CalcExpression.toPaise(it) }
-    val valid = particulars.trim().isNotEmpty() && paise != null
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            photoUri = uri
+            removeExisting = false
+        }
+    }
+
+    val hadPhoto = existing != null && existing.photo.isNotBlank()
+    val hasPhoto = photoUri != null || (hadPhoto && !removeExisting)
+
+    val valid = particulars.trim().isNotEmpty() && data.trim().isNotEmpty()
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = {
             Text(
-                if (existing == null) "New calculation · Loom $loom" else "Edit calculation · Loom $loom",
+                if (existing == null) "Add Data · Loom $loom"
+                else "Edit Data · Loom $loom",
                 fontFamily = FontFamily.Serif,
                 color = Burgundy
             )
@@ -506,13 +671,22 @@ private fun CalculationDialog(
                 OutlinedButton(
                     onClick = { pickDate(context, date) { date = it } },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Date: ${fullDate(date.toString())}", color = Burgundy) }
+                ) {
+                    Text(
+                        "Date: ${fullDate(date.toString())}",
+                        color = Burgundy
+                    )
+                }
 
                 OutlinedTextField(
                     value = particulars,
-                    onValueChange = { if (it.length <= 60) particulars = it },
-                    label = { Text("Item name") },
-                    supportingText = { Text("Tap Item, Jari or Wrap, or type any name") },
+                    onValueChange = {
+                        if (it.length <= 60) particulars = it
+                    },
+                    label = { Text("Particular") },
+                    supportingText = {
+                        Text("Tap Item, Jari or Wrap, or type any name")
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
@@ -520,73 +694,90 @@ private fun CalculationDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PRESET_ITEMS.forEach { label ->
-                        val chosen = particulars.trim().equals(label, ignoreCase = true)
+                        val chosen = particulars.trim().equals(
+                            label,
+                            ignoreCase = true
+                        )
+
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = if (chosen) Burgundy else SoftBeige,
-                            modifier = Modifier.clickable { particulars = label }
+                            modifier = Modifier.clickable {
+                                particulars = label
+                            }
                         ) {
                             Text(
                                 label,
                                 fontSize = 13.sp,
                                 color = if (chosen) Ivory else Burgundy,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(
+                                    horizontal = 14.dp,
+                                    vertical = 6.dp
+                                )
                             )
                         }
                     }
                 }
 
                 OutlinedTextField(
-                    value = expr,
-                    onValueChange = { v ->
-                        if (v.length <= 80 && v.all { it.isDigit() || it in "+-−–×÷*/()xX.,  " }) expr = v
+                    value = data,
+                    onValueChange = {
+                        if (it.length <= 500) data = it
                     },
-                    label = { Text("Calculation, e.g. 670 × 270") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    label = { Text("Calculation / Data, e.g. 670 × 270") },
+                    minLines = 2,
+                    maxLines = 6,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("×", "÷", "+", "−", "(", ")").forEach { op ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = SoftBeige,
-                            modifier = Modifier.weight(1f).clickable {
-                                if (expr.length < 80) expr += op
-                            }
+
+                Text(
+                    when {
+                        photoUri != null -> "Photo selected"
+                        hasPhoto -> "Photo attached"
+                        else -> "No photo attached"
+                    },
+                    fontSize = 13.sp,
+                    color = if (hasPhoto) Charcoal else WarmGrey
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            galleryLauncher.launch("image/*")
+                        },
+                        enabled = !saving
+                    ) {
+                        Text(
+                            if (hasPhoto) "Change Photo" else "Add Photo",
+                            color = Burgundy
+                        )
+                    }
+
+                    if (hasPhoto) {
+                        TextButton(
+                            onClick = {
+                                photoUri = null
+                                removeExisting = hadPhoto
+                            },
+                            enabled = !saving
                         ) {
-                            Text(
-                                op,
-                                fontSize = 18.sp,
-                                color = Burgundy,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
+                            Text("Remove", color = DANGER)
                         }
                     }
                 }
 
-                when {
-                    paise != null -> Text(
-                        "Total: " + inrPaise(paise),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = Burgundy
-                    )
-                    expr.isNotBlank() -> Text(
-                        "Check the calculation",
-                        color = DANGER,
-                        fontSize = 12.sp
-                    )
-                }
                 Text(
-                    if (existing == null) "Recorded by: $userName"
-                    else "Originally by ${existing.recordedBy}. This edit will be logged as $userName.",
+                    if (existing == null) {
+                        "Recorded by: $userName"
+                    } else {
+                        "Originally by ${existing.recordedBy}. This edit will be logged as $userName."
+                    },
                     fontSize = 12.sp,
                     color = WarmGrey
                 )
@@ -597,7 +788,14 @@ private fun CalculationDialog(
                 enabled = valid && !saving,
                 onClick = {
                     saving = true
-                    onSave(date, particulars.trim(), CalcExpression.pretty(expr), paise ?: 0L) {
+
+                    onSave(
+                        date,
+                        particulars.trim(),
+                        data,
+                        photoUri,
+                        removeExisting
+                    ) {
                         saving = false
                     }
                 },
@@ -610,7 +808,12 @@ private fun CalculationDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !saving) { Text("Cancel", color = WarmGrey) }
+            TextButton(
+                onClick = onDismiss,
+                enabled = !saving
+            ) {
+                Text("Cancel", color = WarmGrey)
+            }
         }
     )
 }

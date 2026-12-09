@@ -5,11 +5,12 @@ enum class PayStatus { PENDING, PARTIAL, PAID }
 data class MaterialPurchase(
     val id: String = "",
     val date: String = "",             // "yyyy-MM-dd"
-    val material: String = "",         // Warp, Threads, Cone, Kalabath
+    val material: String = "",         // Warp, Cone, Weaving Jari (old: Threads, Kalabath)
     val supplier: String = "",
     val quantity: Double = 0.0,
     val unit: String = "kg",
-    val totalAmount: Long = 0L,        // typed manually, in rupees
+    val pricePerKg: Double = 0.0,      // price used at the time of purchase (0 for old records)
+    val totalAmount: Long = 0L,        // calculated at purchase time, then frozen
     val paidAmount: Long = 0L,         // updated only by payment transactions
     val purchasedBy: String = "",
     val note: String = "",
@@ -27,8 +28,8 @@ data class MaterialPurchase(
     }
 
     companion object {
-        val MATERIALS = listOf("Warp", "Threads", "Cone", "Kalabath")
-        val UNITS = listOf("kg", "bundle", "beam", "piece")
+        val MATERIALS = listOf("Warp", "Cone", "Weaving Jari")
+        val UNITS = listOf("kg", "g", "bundle", "beam", "piece")
         val MEMBERS = listOf("Pavan", "Charan", "Anitha")
         val MODES = listOf("Cash", "UPI", "Bank")
     }

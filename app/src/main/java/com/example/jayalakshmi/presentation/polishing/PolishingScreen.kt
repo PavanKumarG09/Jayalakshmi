@@ -260,7 +260,7 @@ fun PolishingScreen(
                 }
             }
 
-            // ---------- Transactions heading (redesigned) ----------
+            // ---------- Transactions heading ----------
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -409,8 +409,8 @@ fun PolishingScreen(
             state = state,
             initialDate = date,
             userName = userName,
-            onSave = { d, qty, shop, total, paidNow, mode, note ->
-                vm.createBatch(d, qty, shop, total, paidNow, mode, note, userName)
+            onSave = { d, qty, type, shop, paidNow, mode, note ->
+                vm.createBatch(d, qty, type, shop, paidNow, mode, note, userName)
             },
             onDismiss = { showGive = false }
         )
@@ -467,7 +467,10 @@ private fun MonthlySummary(state: PolishingUiState, date: LocalDate) {
 }
 
 // =====================================================================
-//  Transaction card (premium design)
+//  Transaction card
+// =====================================================================
+// =====================================================================
+//  Transaction card
 // =====================================================================
 
 private val RoseSoft = Color(0xFFF7E6E8)
@@ -481,7 +484,7 @@ private fun SectionLabel(text: String) {
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.2.sp,
-        color = AntiqueGold
+        color = Burgundy
     )
 }
 
@@ -544,21 +547,43 @@ private fun AmountBand(
     }
 }
 
-/** Soft badge: light tinted background with a deeper text colour. */
+/** Small tile: caption on top, a soft pill with a dot below. */
 @Composable
-private fun StatusBadge(text: String, color: Color) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.14f))
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+private fun StatusTile(
+    caption: String,
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(SoftBeige.copy(alpha = 0.45f))
+            .padding(12.dp)
     ) {
-        Text(
-            text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = lerp(color, Color.Black, 0.25f)
-        )
+        Text(caption, fontSize = 11.sp, color = WarmGrey)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(color.copy(alpha = 0.16f))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = lerp(color, Color.Black, 0.25f)
+            )
+        }
     }
 }
 
@@ -624,47 +649,57 @@ private fun TransactionCard(
     ) {
         Column {
 
-            // ----- Top strip: batch number -----
+            // ----- Top: given by + batch number -----
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.horizontalGradient(listOf(Burgundy, BurgundyDark)))
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .background(SoftBeige.copy(alpha = 0.45f))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    if (b.loomNumber > 0) "${b.batchNo}  •  Loom ${b.loomNumber}" else b.batchNo,
-                    modifier = Modifier.weight(1f),
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = Ivory
-                )
-                Text(
-                    "${b.quantity} sarees",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = AntiqueGold
-                )
+                Box(modifier = Modifier.weight(1f)) {
+                    PersonRow(
+                        caption = "Given by",
+                        name = b.givenBy.ifBlank { "-" },
+                        color = GivenByColor,
+                        active = true
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SoftBeige)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        if (b.loomNumber > 0) "${b.batchNo} • Loom ${b.loomNumber}" else b.batchNo,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Burgundy
+                    )
+                }
             }
 
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
 
                 // ----- Polishing details -----
                 SectionLabel("Polishing details")
-                Spacer(Modifier.height(10.dp))
-                PersonRow(
-                    caption = "Given by",
-                    name = b.givenBy.ifBlank { "-" },
-                    color = GivenByColor,
-                    active = true
-                )
-                Spacer(Modifier.height(10.dp))
-                DetailRow("Shop", b.provider.ifBlank { "-" })
+                Spacer(Modifier.height(8.dp))
+                DetailRow("Shop", b.provider.ifBlank { "-" }, bold = true)
                 DetailRow("Sarees given", "${b.quantity}", bold = true)
+                // Old records have no polish type, so this row is skipped for them
+                if (b.polishType.isNotBlank()) {
+                    DetailRow(
+                        "Polish type",
+                        if (b.ratePerSaree > 0L) "${b.polishType}"
+                        else b.polishType,
+                        valueColor = Burgundy,
+                        bold = true
+                    )
+                }
                 DetailRow(
                     "Total cost", rupee(b.totalAmount),
-                    valueColor = Burgundy, bold = true
+                    valueColor = Charcoal, bold = true
                 )
                 Spacer(Modifier.height(4.dp))
                 AmountBand("Amount paid", rupee(b.paidAmount), GreenSoft, GreenDeep)
@@ -674,16 +709,30 @@ private fun TransactionCard(
                     if (noBalance) GreenDeep else BurgundyDark
                 )
 
-                Spacer(Modifier.height(16.dp))
-            }
+                // ----- Divider with a small diamond -----
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(1.dp)
+                            .background(SoftBeige)
+                    )
+                    Text(
+                        "  ◆  ",
+                        fontSize = 10.sp,
+                        color = AntiqueGold
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(1.dp)
+                            .background(SoftBeige)
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
 
-            // ----- Collection details (separate panel) -----
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SoftBeige.copy(alpha = 0.55f))
-                    .padding(18.dp)
-            ) {
+                // ----- Collection details (light, white card) -----
                 SectionLabel("Collection details")
                 Spacer(Modifier.height(10.dp))
                 PersonRow(
@@ -692,7 +741,7 @@ private fun TransactionCard(
                     color = if (collectors.isEmpty()) WarmGrey else CollectedByColor,
                     active = collectors.isNotEmpty()
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 DetailRow("Sarees collected", "${b.collectedQty}", GreenDeep, bold = true)
                 if (b.remaining() > 0) {
                     DetailRow(
@@ -701,24 +750,19 @@ private fun TransactionCard(
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatusTile(
                         "Collection status",
-                        fontSize = 13.sp,
-                        color = WarmGrey,
-                        modifier = Modifier.weight(1f)
+                        collectStatusText(cs),
+                        collectStatusColor(cs),
+                        Modifier.weight(1f)
                     )
-                    StatusBadge(collectStatusText(cs), collectStatusColor(cs))
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    StatusTile(
                         "Payment status",
-                        fontSize = 13.sp,
-                        color = WarmGrey,
-                        modifier = Modifier.weight(1f)
+                        payStatusText(ps),
+                        payStatusColor(ps),
+                        Modifier.weight(1f)
                     )
-                    StatusBadge(payStatusText(ps), payStatusColor(ps))
                 }
             }
         }

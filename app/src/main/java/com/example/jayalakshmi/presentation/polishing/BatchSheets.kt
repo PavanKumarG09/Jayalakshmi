@@ -123,6 +123,10 @@ fun CollectSheet(
     }
 }
 
+/**
+ * New batches (with a saved polish type and rate): cost = quantity x saved rate, automatic.
+ * Old batches (no type): the manual cost field stays.
+ */
 @Composable
 fun EditBatchSheet(
     batch: PolishingBatch,
@@ -137,6 +141,10 @@ fun EditBatchSheet(
     var shop by remember { mutableStateOf(batch.provider) }
     var total by remember { mutableStateOf(batch.totalAmount.toString()) }
     var note by remember { mutableStateOf(batch.note) }
+
+    val typed = batch.polishType.isNotBlank() && batch.ratePerSaree > 0L
+    val qtyI = qty.toIntOrNull() ?: 0
+    val finalTotal = if (typed) qtyI * batch.ratePerSaree else (total.toLongOrNull() ?: 0L)
 
     FormSheet(title = "Edit ${batch.batchNo}", onDismiss = onDismiss) {
         Text(
@@ -154,7 +162,16 @@ fun EditBatchSheet(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         )
-        NumberField(total, "Polishing cost (₹)", 8) { total = it }
+        if (typed) {
+            StatTile(
+                label = "${batch.polishType}  ($qtyI × ₹${batch.ratePerSaree})",
+                value = rupee(finalTotal),
+                modifier = Modifier.fillMaxWidth(),
+                valueColor = Burgundy
+            )
+        } else {
+            NumberField(total, "Polishing cost (₹)", 8) { total = it }
+        }
         OutlinedTextField(
             value = note,
             onValueChange = { note = it },
@@ -166,7 +183,7 @@ fun EditBatchSheet(
             text = if (saving) "Saving…" else "Update batch",
             enabled = !saving
         ) {
-            onSave(date, qty.toIntOrNull() ?: 0, shop, total.toLongOrNull() ?: 0L, note)
+            onSave(date, qtyI, shop, finalTotal, note)
         }
     }
 }

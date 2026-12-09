@@ -19,6 +19,7 @@ data class MaterialsUiState(
     val loading: Boolean = true,
     val saving: Boolean = false,
     val purchases: List<MaterialPurchase> = emptyList(),
+    val prices: Map<String, Double> = emptyMap(),   // remembered price per material
     val filterMaterial: String? = null,
     val filterStatus: PayStatus? = null,
     val openId: String? = null,
@@ -68,6 +69,11 @@ class MaterialsViewModel : ViewModel() {
                     _state.update { it.copy(loading = false, purchases = list, error = null) }
                 }
         }
+        viewModelScope.launch {
+            repo.observePrices()
+                .catch { /* prices are optional; don't break the purchase list */ }
+                .collect { map -> _state.update { it.copy(prices = map) } }
+        }
     }
 
     // ---- Filters ----
@@ -113,12 +119,16 @@ class MaterialsViewModel : ViewModel() {
         date: LocalDate,
         supplier: String,
         quantity: Double,
-        total: Long
+        price: Double,
+        total: Long,
+        balance: Long = 0L
     ): String? = when {
         date.isAfter(LocalDate.now()) -> "Future dates are not allowed"
         supplier.isBlank() -> "Enter the supplier name"
         quantity <= 0.0 -> "Enter the quantity"
-        total <= 0L -> "Enter the total amount"
+        price <= 0.0 -> "Enter the price per 1 kg"
+        total <= 0L -> "Total is 0. Check quantity and price"
+        balance < 0L || balance > total -> "Balance cannot be more than the total"
         else -> null
     }
 
@@ -128,19 +138,21 @@ class MaterialsViewModel : ViewModel() {
         supplier: String,
         quantity: Double,
         unit: String,
+        pricePerKg: Double,
         totalAmount: Long,
         purchasedBy: String,
         note: String,
+        balance: Long,
         userName: String
     ) {
-        check(date, supplier, quantity, totalAmount)?.let { err ->
+        check(date, supplier, quantity, pricePerKg, totalAmount, balance)?.let { err ->
             _state.update { it.copy(message = err) }
             return
         }
         launchSave("Purchase saved") {
             repo.addPurchase(
                 date.toString(), material, supplier.trim(), quantity, unit.trim(),
-                totalAmount, purchasedBy, note.trim(), userName
+                pricePerKg, totalAmount, purchasedBy, note.trim(), balance, userName
             )
         }
     }
@@ -152,19 +164,20 @@ class MaterialsViewModel : ViewModel() {
         supplier: String,
         quantity: Double,
         unit: String,
+        pricePerKg: Double,
         totalAmount: Long,
         purchasedBy: String,
         note: String,
         userName: String
     ) {
-        check(date, supplier, quantity, totalAmount)?.let { err ->
+        check(date, supplier, quantity, pricePerKg, totalAmount)?.let { err ->
             _state.update { it.copy(message = err) }
             return
         }
         launchSave("Purchase updated") {
             repo.updatePurchase(
                 id, date.toString(), material, supplier.trim(), quantity, unit.trim(),
-                totalAmount, purchasedBy, note.trim(), userName
+                pricePerKg, totalAmount, purchasedBy, note.trim(), userName
             )
         }
     }

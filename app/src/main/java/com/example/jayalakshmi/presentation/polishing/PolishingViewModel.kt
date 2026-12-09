@@ -13,6 +13,7 @@ import com.example.jayalakshmi.data.PolishingMonthReport
 import com.example.jayalakshmi.data.PolishingRepository
 import com.example.jayalakshmi.data.ProductionRow
 import com.example.jayalakshmi.data.buildPolishingReport
+import com.example.jayalakshmi.data.polishRate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -215,12 +216,12 @@ class PolishingViewModel : ViewModel() {
 
     private fun say(msg: String) = _state.update { it.copy(message = msg) }
 
-    /** givenBy always comes from the logged-in user (userName). */
+    /** givenBy always comes from the logged-in user (userName). Total = quantity x polish rate. */
     fun createBatch(
         date: LocalDate,
         quantity: Int,
+        polishType: String,
         provider: String,
-        total: Long,
         paidNow: Long,
         payMode: String,
         note: String,
@@ -228,19 +229,21 @@ class PolishingViewModel : ViewModel() {
         requestId: String = UUID.randomUUID().toString()
     ) {
         val available = _state.value.available()
+        val rate = polishRate(polishType)
+        val total = quantity * rate
         when {
             tooLate(date) -> return say("Future dates are not allowed")
             quantity <= 0 -> return say("Enter the number of sarees")
             quantity > available ->
                 return say("Only ${maxOf(0, available)} sarees are available to give")
+            rate <= 0L -> return say("Select Single Polish or Double Polish")
             provider.isBlank() -> return say("Enter the polishing shop name")
-            total <= 0L -> return say("Enter the polishing cost")
             paidNow < 0L || paidNow > total ->
                 return say("Amount paid cannot be more than the polishing cost")
         }
         launchSave("Batch saved") {
             repo.createBatch(
-                requestId, date.toString(), quantity, provider.trim(), total,
+                requestId, date.toString(), quantity, polishType, provider.trim(),
                 paidNow, payMode, note.trim(), userName
             ).map { }
         }

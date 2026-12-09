@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.jayalakshmi.data.MaterialPayment
 import com.example.jayalakshmi.data.MaterialPurchase
+import com.example.jayalakshmi.data.fmtPrice
+import com.example.jayalakshmi.data.priceLabel
 import com.example.jayalakshmi.ui.theme.AntiqueGold
 import com.example.jayalakshmi.ui.theme.Burgundy
 import com.example.jayalakshmi.ui.theme.BurgundyDark
@@ -180,6 +182,10 @@ fun PurchaseDetail(
                 DetailRow("Date", showDate(purchase.date))
                 HorizontalDivider(color = SoftBeige)
                 DetailRow("Quantity", "${fmtQty(purchase.quantity)} ${purchase.unit}")
+                if (purchase.pricePerKg > 0) {
+                    HorizontalDivider(color = SoftBeige)
+                    DetailRow(priceLabel(purchase.unit), "₹" + fmtPrice(purchase.pricePerKg))
+                }
                 HorizontalDivider(color = SoftBeige)
                 DetailRow("Purchased by", purchase.purchasedBy)
                 if (purchase.note.isNotBlank()) {

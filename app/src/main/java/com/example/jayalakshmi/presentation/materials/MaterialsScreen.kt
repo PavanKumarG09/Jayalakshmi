@@ -148,13 +148,17 @@ fun MaterialsScreen(userName: String, vm: MaterialsViewModel = viewModel()) {
             existing = editTarget,
             state = state,
             userName = userName,
-            onSave = { date, material, supplier, qty, unit, total, buyer, note ->
+            onSave = { date, material, supplier, qty, unit, price, total, buyer, note, balance ->
                 val e = editTarget
                 if (e == null) {
-                    vm.addPurchase(date, material, supplier, qty, unit, total, buyer, note, userName)
+                    vm.addPurchase(
+                        date, material, supplier, qty, unit, price, total, buyer, note,
+                        balance, userName
+                    )
                 } else {
                     vm.updatePurchase(
-                        e.id, date, material, supplier, qty, unit, total, buyer, note, userName
+                        e.id, date, material, supplier, qty, unit, price, total, buyer,
+                        note, userName
                     )
                 }
             },
@@ -205,7 +209,7 @@ private fun MaterialsList(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Warp  ·  Threads  ·  Cone  ·  Kalabath",
+                        "Warp  ·  Cone  ·  Weaving Jari",
                         color = AntiqueGold,
                         fontSize = 12.sp,
                         letterSpacing = 1.sp
