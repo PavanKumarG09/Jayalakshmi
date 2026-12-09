@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -77,7 +79,8 @@ fun PurchaseDetail(
     userName: String,
     onBack: () -> Unit,
     onEdit: () -> Unit,
-    onAddPayment: (amount: Long, date: LocalDate, mode: String, note: String) -> Unit,
+    onDelete: () -> Unit,
+    onAddPayment: (amount: Long, date: LocalDate, note: String) -> Unit,
     onReverse: (paymentId: String, note: String) -> Unit
 ) {
     var showPay by remember { mutableStateOf(false) }
@@ -145,7 +148,7 @@ fun PurchaseDetail(
                         fontSize = 13.sp,
                         modifier = Modifier.weight(1f)
                     )
-                    StatusChip(purchase.status())
+                    PurchaseStatusChip(purchase.status())
                 }
                 Spacer(Modifier.height(14.dp))
                 Row {
@@ -171,7 +174,7 @@ fun PurchaseDetail(
 
         Spacer(Modifier.height(14.dp))
 
-        // Details
+        // Details (Delete sits at the bottom-right corner of this card)
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             shape = RoundedCornerShape(24.dp),
@@ -197,6 +200,31 @@ fun PurchaseDetail(
                 if (purchase.updatedAt != purchase.createdAt) {
                     HorizontalDivider(color = SoftBeige)
                     DetailRow("Last updated", "${purchase.updatedBy}  ${showStamp(purchase.updatedAt)}")
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = onDelete,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = StatusPending,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "Delete",
+                            color = StatusPending,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -346,7 +374,8 @@ private fun PaymentRow(p: MaterialPayment, reversed: Boolean, onReverse: () -> U
         reversed -> WarmGrey
         else -> StatusPaid
     }
-    val line = listOf(showDate(p.date), p.mode, p.createdBy)
+    // No payment method is shown any more
+    val line = listOf(showDate(p.date), p.createdBy)
         .filter { it.isNotBlank() }
         .joinToString("  ·  ")
 
@@ -385,13 +414,12 @@ private fun PaymentSheet(
     balance: Long,
     state: MaterialsUiState,
     userName: String,
-    onSave: (amount: Long, date: LocalDate, mode: String, note: String) -> Unit,
+    onSave: (amount: Long, date: LocalDate, note: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var amount by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now()) }
-    var mode by remember { mutableStateOf("Cash") }
     var note by remember { mutableStateOf("") }
 
     CloseOnSuccess(state.message, state.saving, onDismiss)
@@ -445,12 +473,6 @@ private fun PaymentSheet(
             DateField(date) { date = it }
             Spacer(Modifier.height(16.dp))
 
-            FieldLabel("Payment mode")
-            ChipRow {
-                MaterialPurchase.MODES.forEach { m -> SelectChip(m, mode == m) { mode = m } }
-            }
-            Spacer(Modifier.height(16.dp))
-
             OutlinedTextField(
                 value = note,
                 onValueChange = { if (it.length <= 150) note = it },
@@ -463,7 +485,7 @@ private fun PaymentSheet(
             Spacer(Modifier.height(22.dp))
 
             Button(
-                onClick = { onSave(amount.toLongOrNull() ?: 0L, date, mode, note) },
+                onClick = { onSave(amount.toLongOrNull() ?: 0L, date, note) },
                 enabled = !state.saving,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(

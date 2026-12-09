@@ -109,7 +109,7 @@ fun GiveSheet(
             valueColor = Burgundy
         )
 
-        NumberField(paid, "Amount paid now (₹)", 8) { v ->
+        NumberField(paid, "Amount Paid Now (₹)", 8) { v ->
             val n = v.toLongOrNull() ?: 0L
             paid = if (n > totalL) (if (totalL > 0L) totalL.toString() else "") else v
         }

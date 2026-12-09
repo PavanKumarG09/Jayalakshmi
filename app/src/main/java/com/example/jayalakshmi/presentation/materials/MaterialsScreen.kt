@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -95,6 +96,7 @@ fun MaterialsScreen(userName: String, vm: MaterialsViewModel = viewModel()) {
     val context = LocalContext.current
     var showForm by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<MaterialPurchase?>(null) }
+    var deleteTarget by remember { mutableStateOf<MaterialPurchase?>(null) }
     var dateIso by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var monthIso by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
 
@@ -102,6 +104,13 @@ fun MaterialsScreen(userName: String, vm: MaterialsViewModel = viewModel()) {
         state.message?.let {
             Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
             vm.messageShown()
+        }
+    }
+
+    // Close the delete popup once the purchase is really gone
+    LaunchedEffect(state.purchases) {
+        deleteTarget?.let { t ->
+            if (state.purchases.none { it.id == t.id }) deleteTarget = null
         }
     }
 
@@ -118,8 +127,9 @@ fun MaterialsScreen(userName: String, vm: MaterialsViewModel = viewModel()) {
                 editTarget = opened
                 showForm = true
             },
-            onAddPayment = { amount, date, mode, note ->
-                vm.addPayment(opened.id, amount, date, mode, note, userName)
+            onDelete = { deleteTarget = opened },
+            onAddPayment = { amount, date, note ->
+                vm.addPayment(opened.id, amount, date, note, userName)
             },
             onReverse = { paymentId, note ->
                 vm.reversePayment(opened.id, paymentId, note, userName)
@@ -139,7 +149,8 @@ fun MaterialsScreen(userName: String, vm: MaterialsViewModel = viewModel()) {
             onAdd = {
                 editTarget = null
                 showForm = true
-            }
+            },
+            onDelete = { deleteTarget = it }
         )
     }
 
@@ -165,6 +176,15 @@ fun MaterialsScreen(userName: String, vm: MaterialsViewModel = viewModel()) {
             onDismiss = { showForm = false }
         )
     }
+
+    deleteTarget?.let { p ->
+        DeletePurchaseDialog(
+            purchase = p,
+            saving = state.saving,
+            onConfirm = { vm.deletePurchase(p.id) },
+            onDismiss = { deleteTarget = null }
+        )
+    }
 }
 
 @Composable
@@ -175,7 +195,8 @@ private fun MaterialsList(
     onDate: (LocalDate) -> Unit,
     ym: YearMonth,
     onYm: (YearMonth) -> Unit,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    onDelete: (MaterialPurchase) -> Unit
 ) {
     var showPicker by remember { mutableStateOf(false) }
 
@@ -209,7 +230,7 @@ private fun MaterialsList(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Warp  ·  Cone  ·  Weaving Jari",
+                        "Warp  ·  Cone  ·  Weaving Jari  ·  Other",
                         color = AntiqueGold,
                         fontSize = 12.sp,
                         letterSpacing = 1.sp
@@ -276,7 +297,7 @@ private fun MaterialsList(
                             SelectChip("All", state.filterMaterial == null) {
                                 vm.setFilterMaterial(null)
                             }
-                            MaterialPurchase.MATERIALS.forEach { m ->
+                            (MaterialPurchase.MATERIALS + MaterialPurchase.OTHER).forEach { m ->
                                 SelectChip(m, state.filterMaterial == m) {
                                     vm.setFilterMaterial(m)
                                 }
@@ -338,7 +359,7 @@ private fun MaterialsList(
                     }
 
                     else -> items(shown, key = { it.id }) { p ->
-                        PurchaseCard(p) { vm.open(p.id) }
+                        PurchaseCard(p, onDelete = { onDelete(p) }) { vm.open(p.id) }
                     }
                 }
 
@@ -554,7 +575,7 @@ private fun RowScope.AmountCol(label: String, value: String, color: Color) {
 }
 
 @Composable
-private fun PurchaseCard(p: MaterialPurchase, onClick: () -> Unit) {
+private fun PurchaseCard(p: MaterialPurchase, onDelete: () -> Unit, onClick: () -> Unit) {
     val due = p.balance()
 
     Surface(
@@ -564,14 +585,17 @@ private fun PurchaseCard(p: MaterialPurchase, onClick: () -> Unit) {
         color = Color.White,
         shadowElevation = 4.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 16.dp, bottom = 6.dp)) {
+            Row(
+                modifier = Modifier.padding(end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier.size(44.dp).clip(CircleShape).background(SoftBeige),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        p.material.take(1),
+                        p.material.take(1).uppercase(),
                         fontFamily = FontFamily.Serif,
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp,
@@ -584,7 +608,8 @@ private fun PurchaseCard(p: MaterialPurchase, onClick: () -> Unit) {
                         p.material,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 17.sp,
-                        color = Charcoal
+                        color = Charcoal,
+                        maxLines = 1
                     )
                     Text(
                         "${fmtQty(p.quantity)} ${p.unit}  ·  ${p.supplier}",
@@ -593,7 +618,7 @@ private fun PurchaseCard(p: MaterialPurchase, onClick: () -> Unit) {
                         maxLines = 1
                     )
                 }
-                StatusChip(p.status())
+                PurchaseStatusChip(p.status())
             }
 
             Spacer(Modifier.height(12.dp))
@@ -601,6 +626,7 @@ private fun PurchaseCard(p: MaterialPurchase, onClick: () -> Unit) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(end = 6.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Ivory)
                     .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -610,12 +636,38 @@ private fun PurchaseCard(p: MaterialPurchase, onClick: () -> Unit) {
                 AmountCol("Due", rupees(due), if (due > 0) StatusPending else StatusPaid)
             }
 
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Recorded by ${p.createdBy}",
-                color = WarmGrey,
-                fontSize = 12.sp
-            )
+            Spacer(Modifier.height(8.dp))
+
+            // Bottom row: who recorded it (left) and Delete (bottom-right corner)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Recorded by ${p.createdBy}",
+                    color = WarmGrey,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onDelete,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = StatusPending,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "Delete",
+                        color = StatusPending,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }

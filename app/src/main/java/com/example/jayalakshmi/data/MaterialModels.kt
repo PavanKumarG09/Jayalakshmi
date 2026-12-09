@@ -5,7 +5,7 @@ enum class PayStatus { PENDING, PARTIAL, PAID }
 data class MaterialPurchase(
     val id: String = "",
     val date: String = "",             // "yyyy-MM-dd"
-    val material: String = "",         // Warp, Cone, Weaving Jari (old: Threads, Kalabath)
+    val material: String = "",         // Warp, Cone, Weaving Jari, or any custom name
     val supplier: String = "",
     val quantity: Double = 0.0,
     val unit: String = "kg",
@@ -29,15 +29,18 @@ data class MaterialPurchase(
 
     companion object {
         val MATERIALS = listOf("Warp", "Cone", "Weaving Jari")
+        /** Chip label only. The saved material is the name the user types. */
+        const val OTHER = "Other"
         val UNITS = listOf("kg", "g", "bundle", "beam", "piece")
         val MEMBERS = listOf("Pavan", "Charan", "Anitha")
-        val MODES = listOf("Cash", "UPI", "Bank")
     }
 }
 
 /**
  * Stored under materialPurchases/{id}/payments/{paymentId}.
- * Never edited or deleted. A mistake is fixed with a "reversal" record.
+ * Never edited. A mistake is fixed with a "reversal" record.
+ * (Deleted only together with the purchase they belong to.)
+ * No payment method is recorded any more; "mode" stays only so old records still load.
  */
 data class MaterialPayment(
     val id: String = "",
@@ -46,7 +49,7 @@ data class MaterialPayment(
     val reversesId: String = "",       // for a reversal: the payment it cancels
     val amount: Long = 0L,
     val date: String = "",
-    val mode: String = "Cash",
+    val mode: String = "",
     val note: String = "",
     val createdBy: String = "",
     val createdAt: Long = 0L

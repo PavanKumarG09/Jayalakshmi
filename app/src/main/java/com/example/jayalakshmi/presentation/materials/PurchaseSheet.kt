@@ -38,6 +38,8 @@ import com.example.jayalakshmi.data.MaterialPurchase
 import com.example.jayalakshmi.data.calcTotal
 import com.example.jayalakshmi.data.derivePrice
 import com.example.jayalakshmi.data.fmtPrice
+import com.example.jayalakshmi.data.isWeightUnit
+import com.example.jayalakshmi.data.normalizeMaterial
 import com.example.jayalakshmi.data.priceKey
 import com.example.jayalakshmi.data.priceLabel
 import com.example.jayalakshmi.ui.theme.AntiqueGold
@@ -68,7 +70,23 @@ fun PurchaseSheet(
                 ?: LocalDate.now()
         )
     }
-    var material by remember { mutableStateOf(existing?.material ?: MaterialPurchase.MATERIALS.first()) }
+
+    // Material chip: Warp / Cone / Weaving Jari / Other. Old records with any other
+    // material name open under "Other" with that name filled in. A NEW purchase
+    // under "Other" always starts with a blank name field.
+    val isStandard = existing == null || existing.material in MaterialPurchase.MATERIALS
+    var selected by remember {
+        mutableStateOf(
+            if (isStandard) existing?.material ?: MaterialPurchase.MATERIALS.first()
+            else MaterialPurchase.OTHER
+        )
+    }
+    var customName by remember {
+        mutableStateOf(if (isStandard) "" else existing?.material ?: "")
+    }
+    val material =
+        if (selected == MaterialPurchase.OTHER) normalizeMaterial(customName) else selected
+
     var supplier by remember { mutableStateOf(existing?.supplier ?: "") }
     var qty by remember { mutableStateOf(existing?.let { fmtQty(it.quantity) } ?: "") }
     var unit by remember { mutableStateOf(existing?.unit ?: "kg") }
@@ -84,7 +102,7 @@ fun PurchaseSheet(
     val buyer = existing?.purchasedBy?.takeIf { it.isNotBlank() } ?: userName
     var note by remember { mutableStateOf(existing?.note ?: "") }
 
-    // Payment (new purchases only): Cash Paid by default
+    // Payment status (new purchases only): Paid by default, or Balance Pending
     var balancePending by remember { mutableStateOf(false) }
     var balanceText by remember { mutableStateOf("") }
 
@@ -92,21 +110,26 @@ fun PurchaseSheet(
     var touched by remember { mutableStateOf(existing == null) }
     var priceEdited by remember { mutableStateOf(existing != null) }
 
-    // Legacy materials (e.g. Threads) stay selectable when editing an old record
-    val materialOptions = MaterialPurchase.MATERIALS +
-            listOfNotNull(
-                existing?.material?.takeIf { it.isNotBlank() && it !in MaterialPurchase.MATERIALS }
-            )
-
-    // Remembered price for this material
+    // Remembered price for this material (standard or custom)
     val key = priceKey(material, unit)
     val saved = state.prices[key]
-    LaunchedEffect(key) {
+    val unitKey = if (isWeightUnit(unit)) "kg" else unit.trim().lowercase()
+
+    // Switching material chip or unit: load that material's saved price (or empty)
+    LaunchedEffect(selected, unitKey) {
         if (existing == null) {
             priceEdited = false
             price = state.prices[key]?.let { fmtPrice(it) } ?: ""
         }
     }
+    // Typing a custom name that has a saved price: load it. No saved price: keep what was typed
+    LaunchedEffect(key) {
+        if (existing == null && selected == MaterialPurchase.OTHER && saved != null) {
+            price = fmtPrice(saved)
+            priceEdited = false
+        }
+    }
+    // Saved prices arriving late from Firestore
     LaunchedEffect(saved) {
         if (existing == null && !priceEdited) price = saved?.let { fmtPrice(it) } ?: ""
     }
@@ -115,6 +138,7 @@ fun PurchaseSheet(
         if (existing != null && !touched) existing.totalAmount else calcTotal(qty, unit, price)
     val balance: Long = if (balancePending) (balanceText.toLongOrNull() ?: 0L) else 0L
     val paid = (total - balance).coerceAtLeast(0L)
+    val balanceMissing = existing == null && balancePending && balance <= 0L
 
     CloseOnSuccess(state.message, state.saving, onDismiss)
 
@@ -142,8 +166,34 @@ fun PurchaseSheet(
 
             FieldLabel("Material")
             ChipRow {
-                materialOptions.forEach { m ->
-                    SelectChip(m, material == m) { material = m }
+                (MaterialPurchase.MATERIALS + MaterialPurchase.OTHER).forEach { m ->
+                    SelectChip(m, selected == m) { selected = m }
+                }
+            }
+
+            // Other: a blank field to type the material name
+            if (selected == MaterialPurchase.OTHER) {
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = customName,
+                    onValueChange = { if (it.length <= 40) customName = it },
+                    label = { Text("Material name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = fieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                // Suggestions only appear after typing, so the field starts truly blank
+                val nameHints = if (customName.isBlank()) emptyList()
+                else state.customMaterials
+                    .filter {
+                        it.contains(customName.trim(), ignoreCase = true) &&
+                                !it.equals(customName.trim(), true)
+                    }
+                    .take(4)
+                if (nameHints.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow { nameHints.forEach { h -> SelectChip(h, false) { customName = h } } }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -260,16 +310,16 @@ fun PurchaseSheet(
                 )
             }
 
-            // Payment details (new purchases only; existing ones use "Add payment")
+            // Payment status (new purchases only; existing ones use "Add payment")
             if (existing == null) {
                 Spacer(Modifier.height(16.dp))
-                FieldLabel("Payment")
+                FieldLabel("Payment status")
                 ChipRow {
-                    SelectChip("Cash Paid", !balancePending) {
+                    SelectChip("Paid", !balancePending) {
                         balancePending = false
                         balanceText = ""
                     }
-                    SelectChip("Balance pending", balancePending) { balancePending = true }
+                    SelectChip("Balance Pending", balancePending) { balancePending = true }
                 }
                 if (balancePending) {
                     Spacer(Modifier.height(10.dp))
@@ -286,6 +336,14 @@ fun PurchaseSheet(
                         colors = fieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (balanceMissing) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Enter the balance amount",
+                            color = StatusPartial,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
                 if (total > 0) {
                     Spacer(Modifier.height(8.dp))
@@ -327,7 +385,7 @@ fun PurchaseSheet(
                         price.toDoubleOrNull() ?: 0.0, total, buyer, note, balance
                     )
                 },
-                enabled = !state.saving,
+                enabled = !state.saving && !balanceMissing,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Burgundy,

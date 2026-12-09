@@ -6,6 +6,7 @@ const val POLISH_SINGLE = "Single Polish"
 const val POLISH_DOUBLE = "Double Polish"
 val POLISH_TYPES = listOf(POLISH_SINGLE, POLISH_DOUBLE)
 
+/** Cost per saree for each polish type. Unknown / old records return 0. */
 fun polishRate(type: String): Long = when (type) {
     POLISH_SINGLE -> 18L
     POLISH_DOUBLE -> 23L
@@ -20,8 +21,8 @@ data class PolishingBatch(
     val date: String = "",             // yyyy-MM-dd, date given for polishing
     val loomNumber: Int = 0,           // 0 = combined production (new). 1..6 only on older entries
     val quantity: Int = 0,
-    val polishType: String = "",       // "Single Polish" / "Double Polish"; "" on old records
-    val ratePerSaree: Long = 0L,       // rate used when saved; 0 on old records
+    val polishType: String = "",       // "Single Polish" / "Double Polish". "" on older records
+    val ratePerSaree: Long = 0L,       // rate used when saved. 0 on older records
     val provider: String = "",
     val totalAmount: Long = 0L,
     val paidAmount: Long = 0L,         // changed only by payment records

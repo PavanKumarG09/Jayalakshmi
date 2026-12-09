@@ -216,7 +216,11 @@ class PolishingViewModel : ViewModel() {
 
     private fun say(msg: String) = _state.update { it.copy(message = msg) }
 
-    /** givenBy always comes from the logged-in user (userName). Total = quantity x polish rate. */
+    /**
+     * givenBy always comes from the logged-in user (userName).
+     * The total cost is calculated from the polish type:
+     * Single Polish = Rs 18 per saree, Double Polish = Rs 23 per saree.
+     */
     fun createBatch(
         date: LocalDate,
         quantity: Int,
@@ -268,6 +272,23 @@ class PolishingViewModel : ViewModel() {
             repo.updateBatch(
                 batch.id, date.toString(), provider.trim(), quantity, total, note.trim(), userName
             )
+        }
+    }
+
+    /** Permanently deletes one polishing entry and goes back to the Polishing screen. */
+    fun deleteBatch(batchId: String) {
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            repo.deleteBatch(batchId)
+                .onSuccess {
+                    close()
+                    _state.update { s -> s.copy(message = "Entry deleted") }
+                }
+                .onFailure { e ->
+                    _state.update { s -> s.copy(message = e.message ?: "Could not delete") }
+                }
+            _state.update { it.copy(saving = false) }
         }
     }
 

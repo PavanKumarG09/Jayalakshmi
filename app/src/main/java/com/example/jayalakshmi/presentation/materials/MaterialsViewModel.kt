@@ -29,7 +29,14 @@ data class MaterialsUiState(
 ) {
     val filtered: List<MaterialPurchase>
         get() = purchases
-            .filter { filterMaterial == null || it.material == filterMaterial }
+            .filter {
+                when (filterMaterial) {
+                    null -> true
+                    // "Other" shows every purchase whose material is not one of the standard ones
+                    MaterialPurchase.OTHER -> it.material !in MaterialPurchase.MATERIALS
+                    else -> it.material == filterMaterial
+                }
+            }
             .filter { filterStatus == null || it.status() == filterStatus }
             .sortedWith(
                 compareByDescending<MaterialPurchase> { it.date }
@@ -47,6 +54,13 @@ data class MaterialsUiState(
     val suppliers: List<String>
         get() = purchases.map { it.supplier.trim() }
             .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+
+    /** Custom material names used before, suggested only after the user starts typing. */
+    val customMaterials: List<String>
+        get() = purchases.map { it.material.trim() }
+            .filter { it.isNotEmpty() && it !in MaterialPurchase.MATERIALS }
             .distinct()
             .sorted()
 }
@@ -117,6 +131,7 @@ class MaterialsViewModel : ViewModel() {
 
     private fun check(
         date: LocalDate,
+        material: String,
         supplier: String,
         quantity: Double,
         price: Double,
@@ -124,6 +139,7 @@ class MaterialsViewModel : ViewModel() {
         balance: Long = 0L
     ): String? = when {
         date.isAfter(LocalDate.now()) -> "Future dates are not allowed"
+        material.isBlank() -> "Enter the material name"
         supplier.isBlank() -> "Enter the supplier name"
         quantity <= 0.0 -> "Enter the quantity"
         price <= 0.0 -> "Enter the price per 1 kg"
@@ -145,13 +161,13 @@ class MaterialsViewModel : ViewModel() {
         balance: Long,
         userName: String
     ) {
-        check(date, supplier, quantity, pricePerKg, totalAmount, balance)?.let { err ->
+        check(date, material, supplier, quantity, pricePerKg, totalAmount, balance)?.let { err ->
             _state.update { it.copy(message = err) }
             return
         }
         launchSave("Purchase saved") {
             repo.addPurchase(
-                date.toString(), material, supplier.trim(), quantity, unit.trim(),
+                date.toString(), material.trim(), supplier.trim(), quantity, unit.trim(),
                 pricePerKg, totalAmount, purchasedBy, note.trim(), balance, userName
             )
         }
@@ -170,15 +186,31 @@ class MaterialsViewModel : ViewModel() {
         note: String,
         userName: String
     ) {
-        check(date, supplier, quantity, pricePerKg, totalAmount)?.let { err ->
+        check(date, material, supplier, quantity, pricePerKg, totalAmount)?.let { err ->
             _state.update { it.copy(message = err) }
             return
         }
         launchSave("Purchase updated") {
             repo.updatePurchase(
-                id, date.toString(), material, supplier.trim(), quantity, unit.trim(),
+                id, date.toString(), material.trim(), supplier.trim(), quantity, unit.trim(),
                 pricePerKg, totalAmount, purchasedBy, note.trim(), userName
             )
+        }
+    }
+
+    /** Deletes one purchase (and its payments). Saved prices are not touched. */
+    fun deletePurchase(id: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true) }
+            repo.deletePurchase(id)
+                .onSuccess {
+                    if (_state.value.openId == id) close()
+                    _state.update { s -> s.copy(message = "Purchase deleted") }
+                }
+                .onFailure { e ->
+                    _state.update { s -> s.copy(message = e.message ?: "Could not delete") }
+                }
+            _state.update { it.copy(saving = false) }
         }
     }
 
@@ -186,7 +218,6 @@ class MaterialsViewModel : ViewModel() {
         purchaseId: String,
         amount: Long,
         date: LocalDate,
-        mode: String,
         note: String,
         userName: String
     ) {
@@ -195,7 +226,7 @@ class MaterialsViewModel : ViewModel() {
             return
         }
         launchSave("Payment recorded") {
-            repo.addPayment(purchaseId, amount, date.toString(), mode, note.trim(), userName)
+            repo.addPayment(purchaseId, amount, date.toString(), note.trim(), userName)
         }
     }
 

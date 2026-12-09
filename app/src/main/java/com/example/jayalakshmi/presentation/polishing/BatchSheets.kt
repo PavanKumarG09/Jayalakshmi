@@ -123,10 +123,6 @@ fun CollectSheet(
     }
 }
 
-/**
- * New batches (with a saved polish type and rate): cost = quantity x saved rate, automatic.
- * Old batches (no type): the manual cost field stays.
- */
 @Composable
 fun EditBatchSheet(
     batch: PolishingBatch,
@@ -142,6 +138,8 @@ fun EditBatchSheet(
     var total by remember { mutableStateOf(batch.totalAmount.toString()) }
     var note by remember { mutableStateOf(batch.note) }
 
+    // New entries have a polish type and rate, so the cost follows the quantity.
+    // Older entries (no polish type) keep the manual cost field.
     val typed = batch.polishType.isNotBlank() && batch.ratePerSaree > 0L
     val qtyI = qty.toIntOrNull() ?: 0
     val finalTotal = if (typed) qtyI * batch.ratePerSaree else (total.toLongOrNull() ?: 0L)

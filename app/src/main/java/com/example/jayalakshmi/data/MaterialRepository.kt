@@ -61,7 +61,7 @@ class MaterialRepository(
     }
 
     /**
-     * Saves the purchase, the payment made at the shop (if any) and the remembered
+     * Saves the purchase, the amount paid (if any) and the remembered
      * price in one atomic batch.
      */
     suspend fun addPurchase(
@@ -103,7 +103,7 @@ class MaterialRepository(
             )
         )
 
-        // Amount paid at the shop appears in the payment history like any other payment
+        // Amount paid at purchase appears in the payment history (no payment method)
         if (paid > 0L) {
             val payRef = ref.collection("payments").document()
             batch.set(
@@ -114,7 +114,6 @@ class MaterialRepository(
                     type = "payment",
                     amount = paid,
                     date = date,
-                    mode = "Cash",
                     note = "Paid at purchase",
                     createdBy = userName,
                     createdAt = now
@@ -186,12 +185,27 @@ class MaterialRepository(
         Result.failure(e)
     }
 
+    /**
+     * Deletes ONE purchase and its payment history in a single batch.
+     * Other purchases and the saved prices (materialPrices) are not touched.
+     */
+    suspend fun deletePurchase(purchaseId: String): Result<Unit> = try {
+        val ref = col.document(purchaseId)
+        val payments = ref.collection("payments").get().await()
+        val batch = db.batch()
+        payments.documents.forEach { batch.delete(it.reference) }
+        batch.delete(ref)
+        batch.commit().await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     /** Adds a separate payment record. Blocks paying more than the balance. */
     suspend fun addPayment(
         purchaseId: String,
         amount: Long,
         date: String,
-        mode: String,
         note: String,
         userName: String
     ): Result<Unit> = try {
@@ -217,7 +231,6 @@ class MaterialRepository(
                     type = "payment",
                     amount = amount,
                     date = date,
-                    mode = mode,
                     note = note,
                     createdBy = userName,
                     createdAt = now
@@ -239,7 +252,7 @@ class MaterialRepository(
     }
 
     /**
-     * Payments are never edited or deleted. This adds a "reversal" record
+     * Payments are never edited. This adds a "reversal" record
      * (document id "rev_<paymentId>", so a payment can only be reversed once).
      */
     suspend fun reversePayment(
@@ -274,7 +287,6 @@ class MaterialRepository(
                     reversesId = paymentId,
                     amount = amount,
                     date = LocalDate.now().toString(),
-                    mode = pay.getString("mode") ?: "",
                     note = note,
                     createdBy = userName,
                     createdAt = now

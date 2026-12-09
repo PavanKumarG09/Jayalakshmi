@@ -128,7 +128,8 @@ class PolishingRepository(
      * One transaction: checks the available sarees (all 6 looms combined), gives the
      * next batch number (PB-001...), saves the batch, saves the amount paid now as the
      * first payment record, and adds the quantity to the "given" counter.
-     * Total cost = quantity x rate of the chosen polish type.
+     * The total cost is calculated here from the polish type:
+     * Single Polish = Rs 18 per saree, Double Polish = Rs 23 per saree.
      * requestId makes the save safe against double taps and retries.
      */
     suspend fun createBatch(
@@ -285,6 +286,38 @@ class PolishingRepository(
             if (delta != 0) {
                 tx.set(statsRef, mapOf("sent" to (sent + delta)), SetOptions.merge())
             }
+            Unit
+        }.await()
+        Unit
+    }
+
+    // ---------- Delete ----------
+
+    /**
+     * Permanently deletes ONE polishing entry, together with its own payment and
+     * collection records. Other entries are not touched. The sarees of this entry
+     * go back to "available to give".
+     */
+    suspend fun deleteBatch(batchId: String): Result<Unit> = attempt {
+        val ref = col.document(batchId)
+        val preSent = givenTotal()
+        val payRefs = ref.collection("payments").get().await().documents.map { it.reference }
+        val colRefs = ref.collection("collections").get().await().documents.map { it.reference }
+
+        db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            if (!snap.exists()) throw IllegalStateException("Entry not found")
+            val statsSnap = tx.get(statsRef)
+            val qty = (snap.getLong("quantity") ?: 0L).toInt()
+            val sent = if (statsSnap.exists()) {
+                (statsSnap.getLong("sent") ?: 0L).toInt()
+            } else {
+                preSent
+            }
+            payRefs.forEach { tx.delete(it) }
+            colRefs.forEach { tx.delete(it) }
+            tx.delete(ref)
+            tx.set(statsRef, mapOf("sent" to maxOf(0, sent - qty)), SetOptions.merge())
             Unit
         }.await()
         Unit

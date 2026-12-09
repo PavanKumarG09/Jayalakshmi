@@ -1,7 +1,10 @@
 package com.example.jayalakshmi.presentation.polishing
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,17 +12,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -260,7 +270,7 @@ fun PolishingScreen(
                 }
             }
 
-            // ---------- Transactions heading ----------
+            // ---------- Transactions heading (redesigned) ----------
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -467,25 +477,25 @@ private fun MonthlySummary(state: PolishingUiState, date: LocalDate) {
 }
 
 // =====================================================================
-//  Transaction card
-// =====================================================================
-// =====================================================================
-//  Transaction card
+//  Transaction card (matches the approved design)
 // =====================================================================
 
 private val RoseSoft = Color(0xFFF7E6E8)
 private val GreenSoft = Color(0xFFE4F0E9)
 private val GreenDeep = Color(0xFF1F5A40)
 
+/** "Fully Collected" -> "Fully collected" */
+private fun sentenceCase(s: String): String =
+    s.lowercase().replaceFirstChar { it.uppercase() }
+
+/** Section title with a small gold icon in front. */
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text.uppercase(),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.2.sp,
-        color = Burgundy
-    )
+private fun SectionTitle(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = AntiqueGold, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Burgundy)
+    }
 }
 
 /** Plain label on the left, value on the right. */
@@ -499,10 +509,10 @@ private fun DetailRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.sp, color = WarmGrey, modifier = Modifier.weight(1f))
+        Text(label, fontSize = 14.sp, color = WarmGrey, modifier = Modifier.weight(1f))
         Text(
             value,
             fontSize = 15.sp,
@@ -513,9 +523,59 @@ private fun DetailRow(
     }
 }
 
-/** Label on the left, amount on the right inside a soft coloured band. */
+@Composable
+private fun DashedDivider() {
+    val c = AntiqueGold.copy(alpha = 0.40f)
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+    ) {
+        drawLine(
+            color = c,
+            start = Offset(0f, 0f),
+            end = Offset(size.width, 0f),
+            strokeWidth = 2f,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
+        )
+    }
+}
+
+/** Thin line, small gold diamond in the middle, thin line. */
+@Composable
+private fun DiamondDivider() {
+    val c = AntiqueGold.copy(alpha = 0.35f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(c)
+        )
+        Text(
+            "◆",
+            fontSize = 9.sp,
+            color = AntiqueGold,
+            modifier = Modifier.padding(horizontal = 10.dp)
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(c)
+        )
+    }
+}
+
+/** Icon + label on the left, amount on the right inside a soft coloured band. */
 @Composable
 private fun AmountBand(
+    icon: ImageVector,
     label: String,
     value: String,
     background: Color,
@@ -524,17 +584,19 @@ private fun AmountBand(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(background)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             label,
             modifier = Modifier.weight(1f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
             color = textColor
         )
         Text(
@@ -544,46 +606,6 @@ private fun AmountBand(
             color = textColor,
             textAlign = TextAlign.End
         )
-    }
-}
-
-/** Small tile: caption on top, a soft pill with a dot below. */
-@Composable
-private fun StatusTile(
-    caption: String,
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(SoftBeige.copy(alpha = 0.45f))
-            .padding(12.dp)
-    ) {
-        Text(caption, fontSize = 11.sp, color = WarmGrey)
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(color.copy(alpha = 0.16f))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(color)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = lerp(color, Color.Black, 0.25f)
-            )
-        }
     }
 }
 
@@ -597,7 +619,7 @@ private fun PersonRow(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(40.dp)
                 .clip(CircleShape)
                 .background(color.copy(alpha = if (active) 0.13f else 0.08f)),
             contentAlignment = Alignment.Center
@@ -611,10 +633,9 @@ private fun PersonRow(
         }
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(caption, fontSize = 11.sp, color = WarmGrey)
+            Text(caption, fontSize = 12.sp, color = WarmGrey)
             Text(
                 name,
-                fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
                 color = color
@@ -623,7 +644,49 @@ private fun PersonRow(
     }
 }
 
-/** One polishing transaction: Polishing Details, then Collection Details. */
+/** Small pill with a dot, used for the two status tiles. */
+@Composable
+private fun StatusPill(text: String, color: Color) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = lerp(color, Color.Black, 0.25f)
+        )
+    }
+}
+
+@Composable
+private fun StatusTile(caption: String, pillText: String, pillColor: Color, modifier: Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(SoftBeige.copy(alpha = 0.45f))
+            .border(1.dp, AntiqueGold.copy(alpha = 0.25f), shape)
+            .padding(12.dp)
+    ) {
+        Text(caption, fontSize = 12.sp, color = WarmGrey)
+        Spacer(Modifier.height(8.dp))
+        StatusPill(pillText, pillColor)
+    }
+}
+
+/** One polishing transaction: Polishing details, then Collection details. */
 @Composable
 private fun TransactionCard(
     b: PolishingBatch,
@@ -639,6 +702,9 @@ private fun TransactionCard(
     val cs = b.collectStatus()
     val noBalance = b.balance() <= 0L
     val collectedText = if (collectors.isEmpty()) "Not collected yet" else collectors.joinToString(", ")
+    // Older records have no polish type, so only the number is shown for them
+    val givenText =
+        if (b.polishType.isBlank()) "${b.quantity}" else "${b.quantity} (${b.polishType})"
 
     Surface(
         onClick = onClick,
@@ -649,11 +715,11 @@ private fun TransactionCard(
     ) {
         Column {
 
-            // ----- Top: given by + batch number -----
+            // ----- Header: given by + batch number chip -----
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SoftBeige.copy(alpha = 0.45f))
+                    .background(Ivory)
                     .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -665,75 +731,66 @@ private fun TransactionCard(
                         active = true
                     )
                 }
-                Box(
+                val chipShape = RoundedCornerShape(10.dp)
+                Text(
+                    if (b.loomNumber > 0) "${b.batchNo} • Loom ${b.loomNumber}" else b.batchNo,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = BurgundyDark,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(chipShape)
                         .background(SoftBeige)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        if (b.loomNumber > 0) "${b.batchNo} • Loom ${b.loomNumber}" else b.batchNo,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Burgundy
-                    )
-                }
+                        .border(1.dp, AntiqueGold.copy(alpha = 0.40f), chipShape)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                )
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(AntiqueGold.copy(alpha = 0.20f))
+            )
 
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
 
                 // ----- Polishing details -----
-                SectionLabel("Polishing details")
-                Spacer(Modifier.height(8.dp))
+                SectionTitle(Icons.Default.AutoAwesome, "Polishing details")
+                Spacer(Modifier.height(6.dp))
                 DetailRow("Shop", b.provider.ifBlank { "-" }, bold = true)
-                DetailRow("Sarees given", "${b.quantity}", bold = true)
-                // Old records have no polish type, so this row is skipped for them
-                if (b.polishType.isNotBlank()) {
-                    DetailRow(
-                        "Polish type",
-                        if (b.ratePerSaree > 0L) "${b.polishType}"
-                        else b.polishType,
-                        valueColor = Burgundy,
-                        bold = true
+                DashedDivider()
+                DetailRow("Sarees given", givenText, bold = true)
+                DashedDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Total cost", fontSize = 14.sp, color = WarmGrey, modifier = Modifier.weight(1f))
+                    Text(
+                        rupee(b.totalAmount),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Charcoal,
+                        textAlign = TextAlign.End
                     )
                 }
-                DetailRow(
-                    "Total cost", rupee(b.totalAmount),
-                    valueColor = Charcoal, bold = true
-                )
-                Spacer(Modifier.height(4.dp))
-                AmountBand("Amount paid", rupee(b.paidAmount), GreenSoft, GreenDeep)
+                DashedDivider()
+                Spacer(Modifier.height(10.dp))
                 AmountBand(
-                    "Remaining balance", rupee(b.balance()),
+                    Icons.Default.CheckCircle, "Amount paid", rupee(b.paidAmount),
+                    GreenSoft, GreenDeep
+                )
+                AmountBand(
+                    Icons.Default.AccountBalanceWallet, "Remaining balance", rupee(b.balance()),
                     if (noBalance) GreenSoft else RoseSoft,
                     if (noBalance) GreenDeep else BurgundyDark
                 )
 
-                // ----- Divider with a small diamond -----
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(1.dp)
-                            .background(SoftBeige)
-                    )
-                    Text(
-                        "  ◆  ",
-                        fontSize = 10.sp,
-                        color = AntiqueGold
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(1.dp)
-                            .background(SoftBeige)
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
+                DiamondDivider()
 
-                // ----- Collection details (light, white card) -----
-                SectionLabel("Collection details")
+                // ----- Collection details -----
+                SectionTitle(Icons.Default.Inventory2, "Collection details")
                 Spacer(Modifier.height(10.dp))
                 PersonRow(
                     caption = "Collected by",
@@ -741,25 +798,22 @@ private fun TransactionCard(
                     color = if (collectors.isEmpty()) WarmGrey else CollectedByColor,
                     active = collectors.isNotEmpty()
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 DetailRow("Sarees collected", "${b.collectedQty}", GreenDeep, bold = true)
                 if (b.remaining() > 0) {
-                    DetailRow(
-                        "Remaining at shop", "${b.remaining()}",
-                        AtPolishingColor, bold = true
-                    )
+                    DetailRow("Remaining at shop", "${b.remaining()}", AtPolishingColor, bold = true)
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatusTile(
                         "Collection status",
-                        collectStatusText(cs),
+                        sentenceCase(collectStatusText(cs)),
                         collectStatusColor(cs),
                         Modifier.weight(1f)
                     )
                     StatusTile(
                         "Payment status",
-                        payStatusText(ps),
+                        sentenceCase(payStatusText(ps)),
                         payStatusColor(ps),
                         Modifier.weight(1f)
                     )

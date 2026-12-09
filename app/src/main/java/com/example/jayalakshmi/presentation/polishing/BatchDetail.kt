@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,6 +49,7 @@ fun BatchDetailScreen(
     var showPay by remember { mutableStateOf(false) }
     var showCollect by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
+    var showDelete by remember { mutableStateOf(false) }
     var reversePayId by remember { mutableStateOf<String?>(null) }
     var reverseColId by remember { mutableStateOf<String?>(null) }
 
@@ -270,6 +272,35 @@ fun BatchDetailScreen(
                 )
             }
 
+            // ---------- Delete entry (bottom-right) ----------
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = { showDelete = true },
+                        enabled = !state.saving,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StatusPending,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Delete", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -324,6 +355,30 @@ fun BatchDetailScreen(
             confirmText = "Reverse",
             onConfirm = { note -> vm.reverseCollection(batch.id, id, note, userName) },
             onDismiss = { reverseColId = null }
+        )
+    }
+    if (showDelete) {
+        AlertDialog(
+            onDismissRequest = { showDelete = false },
+            containerColor = Ivory,
+            text = {
+                Text("Are you sure you want to delete this polishing entry?", fontSize = 15.sp)
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDelete = false
+                        vm.deleteBatch(batch.id)
+                    }
+                ) {
+                    Text("Delete", color = StatusPending, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDelete = false }) {
+                    Text("Cancel", color = WarmGrey)
+                }
+            }
         )
     }
 }
