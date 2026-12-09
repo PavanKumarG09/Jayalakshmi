@@ -471,6 +471,10 @@ fun ProductionScreen(
                 vm.save(loom, date, sarees, userName)
                 showSheet = false
             },
+            onDelete = { entry ->
+                vm.delete(entry)
+                showSheet = false
+            },
             onDismiss = { showSheet = false }
         )
     }

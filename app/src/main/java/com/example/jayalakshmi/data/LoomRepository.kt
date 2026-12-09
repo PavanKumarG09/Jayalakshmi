@@ -73,4 +73,15 @@ class LoomRepository(
     } catch (e: Exception) {
         Result.failure(e)
     }
+
+    /**
+     * Deletes exactly one entry document (by its real Firestore document ID).
+     * Other looms and other dates are not touched.
+     */
+    suspend fun delete(entryId: String): Result<Unit> = try {
+        col.document(entryId).delete().await()
+        Result.success(Unit)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
 }

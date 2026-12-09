@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -57,6 +58,8 @@ import androidx.compose.foundation.lazy.items
 
 private fun sareeRupee(n: Long): String = "₹" + "%,d".format(n)
 
+private val DeleteRed = Color(0xFFB3261E)
+
 @Composable
 fun SareesScreen(
     userName: String,
@@ -94,8 +97,10 @@ fun SareesScreen(
         category == null -> TypesScreen(onPick = { vm.openCategory(it) })
         opened != null -> SareeDetail(
             saree = opened,
+            deleting = state.saving,
             onBack = { vm.closeDetail() },
-            onEdit = { showEdit = true }
+            onEdit = { showEdit = true },
+            onDelete = { vm.deleteSaree(opened.id) }
         )
         else -> CategoryScreen(
             category = category,
@@ -344,7 +349,15 @@ private fun SareeCard(s: Saree, onClick: () -> Unit) {
 // ---------------- 3. Saree details ----------------
 
 @Composable
-private fun SareeDetail(saree: Saree, onBack: () -> Unit, onEdit: () -> Unit) {
+private fun SareeDetail(
+    saree: Saree,
+    deleting: Boolean,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var confirmDelete by remember { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxSize().background(Ivory)) {
         SareeHeader("Saree details", SareeCategory.fromKey(saree.category)?.label ?: "", onBack)
         Column(
@@ -396,8 +409,42 @@ private fun SareeDetail(saree: Saree, onBack: () -> Unit, onEdit: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text("Edit saree", fontSize = 16.sp)
             }
+            // NEW: Delete saree, directly below Edit saree
+            Button(
+                onClick = { confirmDelete = true },
+                enabled = !deleting,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DeleteRed,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Icon(Icons.Default.Delete, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (deleting) "Deleting…" else "Delete saree", fontSize = 16.sp)
+            }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete saree") },
+            text = { Text("Are you sure you want to delete this saree?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) { Text("Delete", color = DeleteRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text("Cancel", color = WarmGrey)
+                }
+            }
+        )
     }
 }
 

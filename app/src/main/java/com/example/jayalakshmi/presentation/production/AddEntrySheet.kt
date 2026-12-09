@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -68,12 +69,14 @@ fun AddEntrySheet(
     initialDate: LocalDate,
     saving: Boolean,
     onSave: (loom: Int, date: LocalDate, sarees: Int) -> Unit,
+    onDelete: (LoomEntry) -> Unit,
     onDismiss: () -> Unit
 ) {
     var loom by remember { mutableIntStateOf(initialLoom) }
     var date by remember { mutableStateOf(initialDate) }
     var text by remember { mutableStateOf("") }
     var showPicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val existing = entries.firstOrNull {
         it.loomNumber == loom && it.date == date.toString()
@@ -176,7 +179,46 @@ fun AddEntrySheet(
                     fontSize = 16.sp
                 )
             }
+
+            // Delete button: only shown when an entry exists for this loom + date
+            if (existing != null) {
+                OutlinedButton(
+                    onClick = { showDeleteConfirm = true },
+                    enabled = !saving,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Text("Delete entry", color = Burgundy, fontSize = 16.sp)
+                }
+            }
         }
+    }
+
+    if (showDeleteConfirm && existing != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = Ivory,
+            title = { Text("Delete entry", color = Burgundy) },
+            text = {
+                Text(
+                    "Are you sure you want to delete this entry?\n\n" +
+                            "Loom $loom • ${date.format(entryDateFormat)} • ${existing.sarees} sarees"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    onDelete(existing)
+                }) { Text("Delete", color = Burgundy) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancel", color = WarmGrey)
+                }
+            }
+        )
     }
 
     if (showPicker) {
@@ -224,4 +266,3 @@ fun PickDateDialog(
         DatePicker(state = pickerState)
     }
 }
-

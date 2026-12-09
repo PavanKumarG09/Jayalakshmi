@@ -112,4 +112,11 @@ class SareeRepository(
         col.document(id).update(changes).await()
         Unit
     }
+
+    /** Permanently deletes ONE saree document by its id. */
+    suspend fun deleteSaree(id: String): Result<Unit> = attempt {
+        if (id.isBlank()) throw IllegalStateException("Saree not found")
+        col.document(id).delete().await()
+        Unit
+    }
 }

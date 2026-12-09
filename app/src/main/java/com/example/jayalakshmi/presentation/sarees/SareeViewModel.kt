@@ -98,4 +98,24 @@ class SareeViewModel : ViewModel() {
         }
         save("Saree updated") { repo.updateSaree(id, name, price, stock, photo, userName) }
     }
+
+    /** Deletes only the saree with this id. */
+    fun deleteSaree(id: String) {
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            repo.deleteSaree(id)
+                .onSuccess {
+                    // The live listener removes it from the list at once, and
+                    // 'opened' becomes null, so the screen returns to the list.
+                    _state.update { s -> s.copy(message = "Saree deleted successfully") }
+                }
+                .onFailure { e ->
+                    _state.update { s ->
+                        s.copy(message = "Could not delete saree: ${e.message ?: "unknown error"}")
+                    }
+                }
+            _state.update { it.copy(saving = false) }
+        }
+    }
 }

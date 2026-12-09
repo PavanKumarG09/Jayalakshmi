@@ -129,5 +129,26 @@ class ProductionViewModel : ViewModel() {
         }
     }
 
+    // ---- Delete (one entry only) ----
+    // The live listener in init{} refreshes entries automatically after the
+    // delete, so day / week / month totals, graph and reports update by themselves.
+    fun delete(entry: LoomEntry) {
+        if (entry.id.isBlank()) {
+            _state.update { it.copy(message = "Could not delete: entry not found") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true) }
+            repo.delete(entry.id)
+                .onSuccess {
+                    _state.update { it.copy(message = "Entry deleted") }
+                }
+                .onFailure { e ->
+                    _state.update { it.copy(message = "Could not delete: ${e.message}") }
+                }
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
     fun messageShown() = _state.update { it.copy(message = null) }
 }
