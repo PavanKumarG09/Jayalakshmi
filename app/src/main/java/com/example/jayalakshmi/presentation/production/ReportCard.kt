@@ -53,7 +53,8 @@ private val chipMonth: DateTimeFormatter =
 fun ReportCard(
     entries: List<LoomEntry>,
     weekStart: LocalDate,
-    month: YearMonth
+    month: YearMonth,
+    loomCount: Int = LoomEntry.LOOM_COUNT
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -63,9 +64,9 @@ fun ReportCard(
 
     fun currentReport(): Report =
         if (period == ReportPeriod.WEEK) {
-            ReportExporter.weekReport(entries, weekStart)
+            ReportExporter.weekReport(entries, weekStart, loomCount)
         } else {
-            ReportExporter.monthReport(entries, month)
+            ReportExporter.monthReport(entries, month, loomCount)
         }
 
     fun saveTo(uri: Uri, isPdf: Boolean) {

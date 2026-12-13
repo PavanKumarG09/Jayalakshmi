@@ -63,7 +63,8 @@ fun HistoryScreen(
     entries: List<LoomEntry>,
     onDateChange: (LocalDate) -> Unit,
     onBack: () -> Unit,
-    onOpenLoom: (Int) -> Unit
+    onOpenLoom: (Int) -> Unit,
+    loomCount: Int = LoomEntry.LOOM_COUNT
 ) {
     var showPicker by remember { mutableStateOf(false) }
 
@@ -184,7 +185,7 @@ fun HistoryScreen(
                             color = Burgundy
                         )
                         Text(
-                            "$entered of ${LoomEntry.LOOM_COUNT} looms entered",
+                            "$entered of $loomCount looms entered",
                             fontSize = 13.sp,
                             color = WarmGrey
                         )
@@ -203,7 +204,7 @@ fun HistoryScreen(
             }
 
             // Each loom for this date only
-            for (loom in 1..LoomEntry.LOOM_COUNT) {
+            for (loom in 1..loomCount) {
                 val entry = entries.firstOrNull { it.loomNumber == loom }
                 Surface(
                     onClick = { onOpenLoom(loom) },

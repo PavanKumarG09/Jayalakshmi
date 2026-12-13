@@ -154,7 +154,7 @@ fun HomeScreen(
                                     fontSize = 18.sp,
                                     color = Burgundy
                                 )
-                                Text("All 6 looms together", fontSize = 13.sp, color = WarmGrey)
+                                Text("All looms together", fontSize = 13.sp, color = WarmGrey)
                             }
                             Text(
                                 num(o.producedToday),

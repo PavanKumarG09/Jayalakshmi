@@ -68,6 +68,8 @@ fun AddEntrySheet(
     initialLoom: Int,
     initialDate: LocalDate,
     saving: Boolean,
+    loomCount: Int = LoomEntry.LOOM_COUNT,
+    canDelete: Boolean = true,
     onSave: (loom: Int, date: LocalDate, sarees: Int) -> Unit,
     onDelete: (LoomEntry) -> Unit,
     onDismiss: () -> Unit
@@ -111,8 +113,8 @@ fun AddEntrySheet(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                for (n in 1..LoomEntry.LOOM_COUNT) {
-                    FilterChip(
+                for (n in 1..loomCount) {
+                FilterChip(
                         selected = loom == n,
                         onClick = { loom = n },
                         label = { Text("Loom $n") },
@@ -150,7 +152,8 @@ fun AddEntrySheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (existing != null) {
+            // Delete button: only shown when an entry exists for this loom + date
+            if (existing != null && canDelete) {
                 Text(
                     "An entry already exists for this loom and date. Saving will update it.",
                     color = StatusPartial,

@@ -12,7 +12,8 @@ import androidx.compose.runtime.setValue
 import com.example.jayalakshmi.data.AuthRepository
 import com.example.jayalakshmi.presentation.auth.LoginScreen
 import com.example.jayalakshmi.presentation.auth.SplashScreen
-import com.example.jayalakshmi.presentation.main.MainScreen
+import com.example.jayalakshmi.presentation.main.MemberMainScreen
+import com.example.jayalakshmi.presentation.production.WeaverGate
 import com.example.jayalakshmi.ui.theme.JayalakshmiTheme
 
 private enum class Screen { Splash, Login, Home }
@@ -45,20 +46,31 @@ class MainActivity : ComponentActivity() {
                                 error = null
                                 AuthRepository.login(mobile, password) { err ->
                                     isLoading = false
-                                    if (err == null) screen = Screen.Home
-                                    else error = err
+                                    if (err == null) {
+                                        viewModelStore.clear() // drop the previous user's data
+                                        screen = Screen.Home
+                                    } else {
+                                        error = err
+                                    }
                                 }
                             }
                         )
 
-                        Screen.Home -> MainScreen(
-                            uid = AuthRepository.currentUid(),
-                            mobile = AuthRepository.currentMobile(),
-                            onLogout = {
+                        Screen.Home -> {
+                            val uid = remember { AuthRepository.currentUid() }
+                            val mobile = remember { AuthRepository.currentMobile() }
+                            val logout = {
                                 AuthRepository.logout()
                                 screen = Screen.Login
                             }
-                        )
+                            WeaverGate(uid = uid, onLogout = logout) {
+                                MemberMainScreen(
+                                    uid = uid,
+                                    mobile = mobile,
+                                    onLogout = logout
+                                )
+                            }
+                        }
                     }
                 }
             }

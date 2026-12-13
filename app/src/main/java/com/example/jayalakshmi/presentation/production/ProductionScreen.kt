@@ -23,13 +23,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,9 +72,14 @@ private val monthFormat: DateTimeFormatter =
 private val smallDateFormat: DateTimeFormatter =
     DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
+/**
+ * weaverMode = true: only the daily entry part (date selector, add button, loom boxes).
+ * No summaries, history, graph, reports, delete, or loom changes.
+ */
 @Composable
 fun ProductionScreen(
     userName: String,
+    weaverMode: Boolean = false,
     vm: ProductionViewModel = viewModel()
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -99,6 +107,9 @@ fun ProductionScreen(
     var sheetLoom by remember { mutableIntStateOf(1) }
     var sheetDate by remember { mutableStateOf(LocalDate.now()) }
 
+    var showAddLoom by remember { mutableStateOf(false) }
+    var showRemoveLoom by remember { mutableStateOf(false) }
+
     var detail by remember { mutableStateOf<ProductionDetail?>(null) }
 
     LaunchedEffect(state.message) {
@@ -116,6 +127,8 @@ fun ProductionScreen(
         showSheet = true
     }
 
+    val loomCount = state.loomCount
+
     val isToday = viewDate == today
     val isYesterday = viewDate == today.minusDays(1)
 
@@ -132,8 +145,11 @@ fun ProductionScreen(
     // Current week (Monday to Sunday) totals for the loom cards
     val thisWeek = ProductionCalc.weekTotals(
         state.entries,
-        ProductionCalc.weekStart(today)
+        ProductionCalc.weekStart(today),
+        loomCount
     )
+
+    val canRemoveLast = loomCount > 1 && state.entries.none { it.loomNumber == loomCount }
 
     val currentDetail = detail
 
@@ -163,7 +179,7 @@ fun ProductionScreen(
                         color = Ivory
                     )
                     Text(
-                        "Six looms  •  daily sarees",
+                        "$loomCount looms  •  daily sarees",
                         fontSize = 13.sp,
                         color = AntiqueGold
                     )
@@ -298,7 +314,7 @@ fun ProductionScreen(
                                     color = Burgundy
                                 )
                                 Text(
-                                    "$loomsEntered of 6 looms entered",
+                                    "$loomsEntered of $loomCount looms entered",
                                     fontSize = 13.sp,
                                     color = WarmGrey
                                 )
@@ -314,21 +330,67 @@ fun ProductionScreen(
                     }
                 }
 
-                // ---------- 6 loom cards (selected date) ----------
+                // ---------- Loom cards (selected date), any number of looms ----------
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for (row in 0..2) {
+                        (1..loomCount).chunked(2).forEach { pair ->
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                for (col in 0..1) {
-                                    val loom = row * 2 + col + 1
+                                pair.forEach { loom ->
                                     val entry = dayEntries.firstOrNull { it.loomNumber == loom }
                                     LoomCard(
                                         modifier = Modifier.weight(1f),
                                         loom = loom,
                                         dayName = dayLabel,
                                         dayValue = entry?.sarees,
-                                        week = thisWeek[loom - 1],
+                                        week = if (weaverMode) null
+                                        else thisWeek.getOrElse(loom - 1) { 0 },
                                         onClick = { openSheet(loom, viewDate) }
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                // ---------- Add / remove loom (members only) ----------
+                if (!weaverMode) {
+                    item {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedButton(
+                                onClick = { showAddLoom = true },
+                                enabled = !state.saving,
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.dp, Burgundy),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = Burgundy
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Add Loom ${loomCount + 1}",
+                                    color = Burgundy,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (canRemoveLast) {
+                                TextButton(
+                                    onClick = { showRemoveLoom = true },
+                                    enabled = !state.saving
+                                ) {
+                                    Text(
+                                        "Remove Loom $loomCount",
+                                        color = WarmGrey,
+                                        fontSize = 13.sp
                                     )
                                 }
                             }
@@ -336,82 +398,86 @@ fun ProductionScreen(
                     }
                 }
 
-                // ---------- Week Production card ----------
-                item {
-                    PeriodCard(
-                        title = "Week Production",
-                        subtitle = prodWeekRange(state.weekStart),
-                        total = state.weekTotals.sum(),
-                        canGoNext = !state.isCurrentWeek,
-                        onPrev = vm::previousWeek,
-                        onNext = vm::nextWeek,
-                        onClick = { detail = ProductionDetail.Week }
-                    )
-                }
+                if (!weaverMode) {
+                    // ---------- Week Production card ----------
+                    item {
+                        PeriodCard(
+                            title = "Week Production",
+                            subtitle = prodWeekRange(state.weekStart),
+                            total = state.weekTotals.sum(),
+                            canGoNext = !state.isCurrentWeek,
+                            onPrev = vm::previousWeek,
+                            onNext = vm::nextWeek,
+                            onClick = { detail = ProductionDetail.Week }
+                        )
+                    }
 
-                // ---------- Month Production card ----------
-                item {
-                    PeriodCard(
-                        title = "Month Production",
-                        subtitle = state.month.format(monthFormat),
-                        total = state.monthTotals.sum(),
-                        canGoNext = !state.isCurrentMonth,
-                        onPrev = vm::previousMonth,
-                        onNext = vm::nextMonth,
-                        onClick = { detail = ProductionDetail.Month }
-                    )
-                }
+                    // ---------- Month Production card ----------
+                    item {
+                        PeriodCard(
+                            title = "Month Production",
+                            subtitle = state.month.format(monthFormat),
+                            total = state.monthTotals.sum(),
+                            canGoNext = !state.isCurrentMonth,
+                            onPrev = vm::previousMonth,
+                            onNext = vm::nextMonth,
+                            onClick = { detail = ProductionDetail.Month }
+                        )
+                    }
 
-                // ---------- Production History (opens on yesterday) ----------
-                item {
-                    Surface(
-                        onClick = {
-                            detail = ProductionDetail.Day(today.minusDays(1))
-                        },
-                        shape = RoundedCornerShape(24.dp),
-                        color = Color.White,
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    // ---------- Production History (opens on yesterday) ----------
+                    item {
+                        Surface(
+                            onClick = {
+                                detail = ProductionDetail.Day(today.minusDays(1))
+                            },
+                            shape = RoundedCornerShape(24.dp),
+                            color = Color.White,
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Production History",
-                                    fontFamily = FontFamily.Serif,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = Burgundy
-                                )
-                                Text(
-                                    "Yesterday and older days, date by date",
-                                    fontSize = 13.sp,
-                                    color = WarmGrey
-                                )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "Production History",
+                                        fontFamily = FontFamily.Serif,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp,
+                                        color = Burgundy
+                                    )
+                                    Text(
+                                        "Yesterday and older days, date by date",
+                                        fontSize = 13.sp,
+                                        color = WarmGrey
+                                    )
+                                }
+                                Text("›", fontSize = 26.sp, color = WarmGrey)
                             }
-                            Text("›", fontSize = 26.sp, color = WarmGrey)
                         }
                     }
-                }
 
-                // ---------- Graph ----------
-                item {
-                    ProductionGraph(
-                        selectedLoom = state.graphLoom,
-                        points = state.graphPoints,
-                        onSelectLoom = vm::selectGraphLoom
-                    )
-                }
+                    // ---------- Graph ----------
+                    item {
+                        ProductionGraph(
+                            selectedLoom = state.graphLoom.coerceIn(1, loomCount),
+                            points = state.graphPoints,
+                            onSelectLoom = vm::selectGraphLoom,
+                            loomCount = loomCount
+                        )
+                    }
 
-                // ---------- Report download (at the very end) ----------
-                item {
-                    ReportCard(
-                        entries = state.entries,
-                        weekStart = state.weekStart,
-                        month = state.month
-                    )
+                    // ---------- Report download (at the very end) ----------
+                    item {
+                        ReportCard(
+                            entries = state.entries,
+                            weekStart = state.weekStart,
+                            month = state.month,
+                            loomCount = loomCount
+                        )
+                    }
                 }
 
                 item { Spacer(Modifier.height(24.dp)) }
@@ -448,7 +514,8 @@ fun ProductionScreen(
                     detail = ProductionDetail.Day(if (picked.isAfter(today)) today else picked)
                 },
                 onBack = { detail = null },
-                onOpenLoom = { loom -> openSheet(loom, currentDetail.date) }
+                onOpenLoom = { loom -> openSheet(loom, currentDetail.date) },
+                loomCount = loomCount
             )
         }
     }
@@ -467,6 +534,8 @@ fun ProductionScreen(
             initialLoom = sheetLoom,
             initialDate = sheetDate,
             saving = state.saving,
+            loomCount = loomCount,
+            canDelete = !weaverMode,
             onSave = { loom, date, sarees ->
                 vm.save(loom, date, sarees, userName)
                 showSheet = false
@@ -478,6 +547,56 @@ fun ProductionScreen(
             onDismiss = { showSheet = false }
         )
     }
+
+    if (!weaverMode && showAddLoom) {
+        AlertDialog(
+            onDismissRequest = { showAddLoom = false },
+            containerColor = Ivory,
+            title = { Text("Add Loom ${loomCount + 1}", color = Burgundy) },
+            text = {
+                Text(
+                    "A new loom will be added for everyone. You can then enter its " +
+                            "daily production like the other looms."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAddLoom = false
+                    vm.addLoom(userName)
+                }) { Text("Add", color = Burgundy) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddLoom = false }) {
+                    Text("Cancel", color = WarmGrey)
+                }
+            }
+        )
+    }
+
+    if (!weaverMode && showRemoveLoom) {
+        AlertDialog(
+            onDismissRequest = { showRemoveLoom = false },
+            containerColor = Ivory,
+            title = { Text("Remove Loom $loomCount", color = Burgundy) },
+            text = {
+                Text(
+                    "Loom $loomCount has no production entries. It will be removed for " +
+                            "everyone."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRemoveLoom = false
+                    vm.removeLoom(userName)
+                }) { Text("Remove", color = Burgundy) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveLoom = false }) {
+                    Text("Cancel", color = WarmGrey)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -486,7 +605,7 @@ private fun LoomCard(
     loom: Int,
     dayName: String,
     dayValue: Int?,
-    week: Int,
+    week: Int?,
     onClick: () -> Unit
 ) {
     Surface(
@@ -527,13 +646,15 @@ private fun LoomCard(
                     color = Charcoal
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "This week: $week",
-                fontSize = 12.sp,
-                color = AntiqueGold,
-                fontWeight = FontWeight.SemiBold
-            )
+            if (week != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "This week: $week",
+                    fontSize = 12.sp,
+                    color = AntiqueGold,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }

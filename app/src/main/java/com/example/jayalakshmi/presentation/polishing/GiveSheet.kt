@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.jayalakshmi.data.POLISH_TYPES
 import com.example.jayalakshmi.data.polishRate
-import com.example.jayalakshmi.ui.theme.AntiqueGold
 import com.example.jayalakshmi.ui.theme.Burgundy
 import com.example.jayalakshmi.ui.theme.Ivory
 import com.example.jayalakshmi.ui.theme.StatusPaid
@@ -37,7 +36,6 @@ fun GiveSheet(
     var mode by remember { mutableStateOf("Cash") }
     var note by remember { mutableStateOf("") }
 
-    val available = maxOf(0, state.available())
     val qtyI = qty.toIntOrNull() ?: 0
     val rate = polishRate(polishType)
     val totalL = qtyI * rate
@@ -57,30 +55,9 @@ fun GiveSheet(
 
         DateField("Date given", date) { date = it }
 
-        StatTile(
-            label = "Produced on this date (all 6 looms)",
-            value = "${state.producedOn(date)}",
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("Total produced", "${state.totalProduced}", Modifier.weight(1f))
-            StatTile("Already given", "${state.totalGiven}", Modifier.weight(1f))
-            StatTile(
-                "Remaining", "$available", Modifier.weight(1f),
-                valueColor = AntiqueGold
-            )
-        }
-
+        // Quantity is typed by the user and accepted as it is.
+        // No production, available or already-given figures are used here.
         NumberField(qty, "Total sarees given", 5) { qty = it }
-        if (qtyI > available) {
-            Text(
-                "Only $available sarees are available to give",
-                color = StatusPending,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
 
         Text("Polish type", color = WarmGrey, fontSize = 13.sp)
         ChoiceRow(

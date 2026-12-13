@@ -88,16 +88,18 @@ fun buildHomeOverview(
     mats: List<HomeMatRow>,
     pols: List<HomePolRow>,
     designs: Int,
-    today: LocalDate
+    today: LocalDate,
+    loomCount: Int
 ): HomeOverview {
     val d = today.toString()
-    val byLoom = (1..6).map { loom ->
-        prod.filter { it.loom == loom && it.date == d }.sumOf { it.sarees }
+    val todays = prod.filter { it.date == d }
+    val byLoom = (1..loomCount).map { loom ->
+        todays.filter { it.loom == loom }.sumOf { it.sarees }
     }
     fun left(p: HomePolRow) = (p.qty - p.collected).coerceAtLeast(0)
 
     return HomeOverview(
-        producedToday = byLoom.sum(),
+        producedToday = todays.sumOf { it.sarees },   // all looms together
         producedTodayByLoom = byLoom,
         designs = designs,
         atPolishing = pols.filter { !it.ready }.sumOf { left(it) },

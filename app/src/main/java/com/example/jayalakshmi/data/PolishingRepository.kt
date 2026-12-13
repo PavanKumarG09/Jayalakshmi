@@ -63,7 +63,7 @@ class PolishingRepository(
         awaitClose { reg.remove() }
     }
 
-    /** Every saved Loom Production entry (loom, date, sarees). */
+    /** Every saved Loom Production entry (loom, date, sarees). Used for display only. */
     fun observeProduction(): Flow<List<ProductionRow>> = callbackFlow {
         val reg = db.collection("loomEntries").addSnapshotListener { snap, err ->
             if (err != null) {
@@ -110,13 +110,7 @@ class PolishingRepository(
         awaitClose { reg.remove() }
     }
 
-    /** Fresh total of sarees produced by all 6 looms, straight from the saved records. */
-    private suspend fun producedTotal(): Int {
-        val snap = db.collection("loomEntries").get().await()
-        return snap.documents.sumOf { (it.getLong("sarees") ?: 0L).toInt() }
-    }
-
-    /** Fresh total of sarees already given for polishing (all batches). */
+    /** Total sarees already given for polishing (polishing data only, no production). */
     private suspend fun givenTotal(): Int {
         val snap = col.get().await()
         return snap.documents.sumOf { (it.getLong("quantity") ?: 0L).toInt() }
@@ -125,9 +119,10 @@ class PolishingRepository(
     // ---------- Giving sarees for polishing ----------
 
     /**
-     * One transaction: checks the available sarees (all 6 looms combined), gives the
-     * next batch number (PB-001...), saves the batch, saves the amount paid now as the
-     * first payment record, and adds the quantity to the "given" counter.
+     * One transaction: gives the next batch number (PB-001...), saves the batch,
+     * saves the amount paid now as the first payment record, and adds the quantity
+     * to the "given" counter.
+     * The quantity is saved exactly as entered. It is NOT checked against loom production.
      * The total cost is calculated here from the polish type:
      * Single Polish = Rs 18 per saree, Double Polish = Rs 23 per saree.
      * requestId makes the save safe against double taps and retries.
@@ -150,7 +145,6 @@ class PolishingRepository(
         if (initialPaid < 0L || initialPaid > totalAmount) {
             throw IllegalStateException("Amount paid cannot be more than the polishing cost")
         }
-        val produced = producedTotal()
         val preSent = givenTotal()
         val batchRef = col.document(requestId)
         var batchNo = ""
@@ -165,11 +159,6 @@ class PolishingRepository(
                 (statsSnap.getLong("sent") ?: 0L).toInt()
             } else {
                 preSent
-            }
-            if (sent + quantity > produced) {
-                throw IllegalStateException(
-                    "Only ${maxOf(0, produced - sent)} sarees are available to give"
-                )
             }
             val next = (counterSnap.getLong("last") ?: 0L) + 1
             batchNo = "PB-" + next.toString().padStart(3, '0')
@@ -233,7 +222,6 @@ class PolishingRepository(
         userName: String
     ): Result<Unit> = attempt {
         val ref = col.document(id)
-        val produced = producedTotal()
         val preSent = givenTotal()
 
         db.runTransaction { tx ->
@@ -266,11 +254,6 @@ class PolishingRepository(
                 )
             }
             val delta = quantity - oldQty
-            if (delta > 0 && sent + delta > produced) {
-                throw IllegalStateException(
-                    "Only ${maxOf(0, produced - sent)} more sarees are available to give"
-                )
-            }
             tx.update(
                 ref,
                 mapOf(
@@ -284,7 +267,7 @@ class PolishingRepository(
                 )
             )
             if (delta != 0) {
-                tx.set(statsRef, mapOf("sent" to (sent + delta)), SetOptions.merge())
+                tx.set(statsRef, mapOf("sent" to maxOf(0, sent + delta)), SetOptions.merge())
             }
             Unit
         }.await()
@@ -295,8 +278,7 @@ class PolishingRepository(
 
     /**
      * Permanently deletes ONE polishing entry, together with its own payment and
-     * collection records. Other entries are not touched. The sarees of this entry
-     * go back to "available to give".
+     * collection records. Other entries are not touched.
      */
     suspend fun deleteBatch(batchId: String): Result<Unit> = attempt {
         val ref = col.document(batchId)

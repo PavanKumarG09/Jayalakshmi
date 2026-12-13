@@ -49,7 +49,8 @@ import com.example.jayalakshmi.ui.theme.WarmGrey
 fun ProductionGraph(
     selectedLoom: Int,
     points: List<WeekPoint>,
-    onSelectLoom: (Int) -> Unit
+    onSelectLoom: (Int) -> Unit,
+    loomCount: Int = LoomEntry.LOOM_COUNT
 ) {
     val current = points.last().total
     val previous = points[points.size - 2].total
@@ -104,7 +105,7 @@ fun ProductionGraph(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                for (n in 1..LoomEntry.LOOM_COUNT) {
+                for (n in 1..loomCount) {
                     FilterChip(
                         selected = selectedLoom == n,
                         onClick = { onSelectLoom(n) },

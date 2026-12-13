@@ -2,8 +2,12 @@ package com.example.jayalakshmi.presentation.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.jayalakshmi.data.HomeMatRow
 import com.example.jayalakshmi.data.HomeOverview
+import com.example.jayalakshmi.data.HomePolRow
+import com.example.jayalakshmi.data.HomeProdRow
 import com.example.jayalakshmi.data.HomeRepository
+import com.example.jayalakshmi.data.LoomConfigRepository
 import com.example.jayalakshmi.data.buildHomeOverview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -14,9 +18,17 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 
+private class HomeRaw(
+    val prod: List<HomeProdRow>,
+    val mats: List<HomeMatRow>,
+    val pols: List<HomePolRow>,
+    val designs: Int
+)
+
 class HomeViewModel : ViewModel() {
 
     private val repo = HomeRepository()
+    private val looms = LoomConfigRepository()
 
     /** Emits today's date, and again after midnight, so "today" figures roll over. */
     private val todayFlow: Flow<LocalDate> = flow {
@@ -32,13 +44,20 @@ class HomeViewModel : ViewModel() {
         }
     }
 
-    val overview: StateFlow<HomeOverview> = combine(
+    private val rawFlow: Flow<HomeRaw> = combine(
         repo.production(),
         repo.materials(),
         repo.polishing(),
-        repo.designCount(),
+        repo.designCount()
+    ) { prod, mats, pols, designs ->
+        HomeRaw(prod, mats, pols, designs)
+    }
+
+    val overview: StateFlow<HomeOverview> = combine(
+        rawFlow,
+        looms.observeCount(),
         todayFlow
-    ) { prod, mats, pols, designs, today ->
-        buildHomeOverview(prod, mats, pols, designs, today)
+    ) { raw, loomCount, today ->
+        buildHomeOverview(raw.prod, raw.mats, raw.pols, raw.designs, today, loomCount)
     }.stateIn(viewModelScope, SharingStarted.Lazily, HomeOverview())
 }

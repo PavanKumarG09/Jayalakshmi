@@ -25,6 +25,7 @@ data class Report(
     val days: List<DayRow>
 ) {
     val grandTotal: Int get() = loomTotals.sum()
+    val loomCount: Int get() = loomTotals.size
 }
 
 object ReportExporter {
@@ -33,24 +34,34 @@ object ReportExporter {
     private val dayFormat = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
     private val genFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
-    fun weekReport(entries: List<LoomEntry>, weekStart: LocalDate): Report =
+    fun weekReport(
+        entries: List<LoomEntry>,
+        weekStart: LocalDate,
+        loomCount: Int = LoomEntry.LOOM_COUNT
+    ): Report =
         build(
             entries = entries,
             from = weekStart,
             to = weekStart.plusDays(6),
             title = "Weekly Production Report",
             rangeText = ProductionCalc.formatRange(weekStart),
-            fileBase = "Jayalakshmi_Week_$weekStart"
+            fileBase = "Jayalakshmi_Week_$weekStart",
+            loomCount = loomCount
         )
 
-    fun monthReport(entries: List<LoomEntry>, month: YearMonth): Report =
+    fun monthReport(
+        entries: List<LoomEntry>,
+        month: YearMonth,
+        loomCount: Int = LoomEntry.LOOM_COUNT
+    ): Report =
         build(
             entries = entries,
             from = month.atDay(1),
             to = month.atEndOfMonth(),
             title = "Monthly Production Report",
             rangeText = month.format(monthFormat),
-            fileBase = "Jayalakshmi_Month_$month"
+            fileBase = "Jayalakshmi_Month_$month",
+            loomCount = loomCount
         )
 
     private fun build(
@@ -59,7 +70,8 @@ object ReportExporter {
         to: LocalDate,
         title: String,
         rangeText: String,
-        fileBase: String
+        fileBase: String,
+        loomCount: Int
     ): Report {
         val map = HashMap<String, Int>()
         for (e in entries) {
@@ -68,11 +80,11 @@ object ReportExporter {
         val days = ArrayList<DayRow>()
         var d = from
         while (!d.isAfter(to)) {
-            val values = (1..LoomEntry.LOOM_COUNT).map { loom -> map["$d#$loom"] }
+            val values = (1..loomCount).map { loom -> map["$d#$loom"] }
             days.add(DayRow(d, values, values.sumOf { it ?: 0 }))
             d = d.plusDays(1)
         }
-        val totals = (0 until LoomEntry.LOOM_COUNT).map { i ->
+        val totals = (0 until loomCount).map { i ->
             days.sumOf { it.values[i] ?: 0 }
         }
         return Report(title, rangeText, fileBase, totals, days)
@@ -84,7 +96,9 @@ object ReportExporter {
         val sb = StringBuilder()
         sb.append("Jayalakshmi - ").append(r.title).append('\n')
         sb.append("Period,").append(r.rangeText.replace(",", "")).append("\n\n")
-        sb.append("Date,Loom 1,Loom 2,Loom 3,Loom 4,Loom 5,Loom 6,Day Total\n")
+        sb.append("Date,")
+        sb.append((1..r.loomCount).joinToString(",") { "Loom $it" })
+        sb.append(",Day Total\n")
         for (day in r.days) {
             sb.append(day.date).append(',')
             sb.append(day.values.joinToString(",") { it?.toString() ?: "" })
@@ -151,10 +165,15 @@ object ReportExporter {
         val grey = 0xFF8A8178.toInt()
         val ink = 0xFF2B2625.toInt()
 
+        val n = r.loomCount
         val left = 40f
         val right = 555f
-        fun loomRight(i: Int) = 150f + 52f * (i + 1) - 6f
+        // Same layout as before for up to 6 looms; narrower columns for more looms
+        val colW = minOf(52f, 330f / n)
+        fun loomRight(i: Int) = 150f + colW * (i + 1) - 6f
         val totalRight = 549f
+        val numSize = if (n > 8) 9f else 11f
+        val totalNumSize = if (n > 8) 9f else 12f
 
         val brand = text(12f, gold, bold = true)
         val title = text(22f, burg, bold = true, serif = true)
@@ -162,12 +181,12 @@ object ReportExporter {
         val tagline = text(9f, grey)
         val section = text(15f, burg, bold = true, serif = true)
         val body = text(11f, ink)
-        val bodyRight = text(11f, ink, align = Paint.Align.RIGHT)
-        val bodyBold = text(11f, ink, bold = true, align = Paint.Align.RIGHT)
+        val bodyRight = text(numSize, ink, align = Paint.Align.RIGHT)
+        val bodyBold = text(numSize, ink, bold = true, align = Paint.Align.RIGHT)
         val headLeft = text(10f, burg, bold = true)
-        val headRight = text(10f, burg, bold = true, align = Paint.Align.RIGHT)
+        val headRight = text(if (n > 8) 9f else 10f, burg, bold = true, align = Paint.Align.RIGHT)
         val totalLeft = text(12f, burg, bold = true)
-        val totalNum = text(12f, burg, bold = true, align = Paint.Align.RIGHT)
+        val totalNum = text(totalNumSize, burg, bold = true, align = Paint.Align.RIGHT)
         val small = text(9f, grey)
 
         val doc = PdfDocument()
@@ -184,7 +203,9 @@ object ReportExporter {
 
         // ---- Loom totals ----
         c.drawText("Loom totals", left, pager.y, section); pager.y += 10f
-        for (i in 0 until LoomEntry.LOOM_COUNT) {
+        for (i in 0 until n) {
+            pager.ensure(24f) { }
+            c = pager.canvas
             pager.y += 20f
             c.drawText("Loom ${i + 1}", left + 6f, pager.y, body)
             c.drawText("%,d".format(r.loomTotals[i]), 300f, pager.y, bodyBold)
@@ -204,7 +225,7 @@ object ReportExporter {
             cv.drawRect(left, pager.y, right, pager.y + 22f, fill(beige))
             val base = pager.y + 15f
             cv.drawText("Date", left + 6f, base, headLeft)
-            for (i in 0 until LoomEntry.LOOM_COUNT) {
+            for (i in 0 until n) {
                 cv.drawText("L${i + 1}", loomRight(i), base, headRight)
             }
             cv.drawText("Day total", totalRight, base, headRight)
@@ -219,7 +240,7 @@ object ReportExporter {
             val cv = pager.canvas
             val base = pager.y + 14f
             cv.drawText(day.date.format(dayFormat), left + 6f, base, body)
-            for (i in 0 until LoomEntry.LOOM_COUNT) {
+            for (i in 0 until n) {
                 cv.drawText(day.values[i]?.toString() ?: "-", loomRight(i), base, bodyRight)
             }
             cv.drawText("%,d".format(day.total), totalRight, base, bodyBold)
@@ -234,7 +255,7 @@ object ReportExporter {
         c.drawRect(left, pager.y, right, pager.y + 24f, fill(beige))
         val tb = pager.y + 16f
         c.drawText("Total", left + 6f, tb, totalLeft)
-        for (i in 0 until LoomEntry.LOOM_COUNT) {
+        for (i in 0 until n) {
             c.drawText("%,d".format(r.loomTotals[i]), loomRight(i), tb, totalNum)
         }
         c.drawText("%,d".format(r.grandTotal), totalRight, tb, totalNum)
@@ -250,4 +271,3 @@ object ReportExporter {
         doc.close()
     }
 }
-

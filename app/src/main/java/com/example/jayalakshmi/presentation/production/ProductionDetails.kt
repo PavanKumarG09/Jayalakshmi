@@ -159,7 +159,7 @@ fun PeriodDetailScreen(
                             fontSize = 18.sp,
                             color = Burgundy
                         )
-                        Text("All six looms", fontSize = 13.sp, color = WarmGrey)
+                        Text("All looms", fontSize = 13.sp, color = WarmGrey)
                     }
                     Text(
                         "%,d".format(totals.sum()),

@@ -2,6 +2,7 @@ package com.example.jayalakshmi.presentation.production
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.jayalakshmi.data.LoomConfigRepository
 import com.example.jayalakshmi.data.LoomEntry
 import com.example.jayalakshmi.data.LoomRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,7 @@ data class ProductionUiState(
     val loading: Boolean = true,
     val saving: Boolean = false,
     val entries: List<LoomEntry> = emptyList(),
+    val loomCount: Int = LoomConfigRepository.DEFAULT_COUNT,
     val weekStart: LocalDate = ProductionCalc.weekStart(LocalDate.now()),
     val month: YearMonth = YearMonth.now(),
     val graphLoom: Int = 1,
@@ -27,13 +29,15 @@ data class ProductionUiState(
     val error: String? = null
 ) {
     val weekTotals: List<Int>
-        get() = ProductionCalc.weekTotals(entries, weekStart)
+        get() = ProductionCalc.weekTotals(entries, weekStart, loomCount)
 
     val monthTotals: List<Int>
-        get() = ProductionCalc.monthTotals(entries, month)
+        get() = ProductionCalc.monthTotals(entries, month, loomCount)
 
     val graphPoints: List<WeekPoint>
-        get() = ProductionCalc.weekPoints(entries, graphLoom, weekStart, 6)
+        get() = ProductionCalc.weekPoints(
+            entries, graphLoom.coerceIn(1, loomCount), weekStart, 6, loomCount
+        )
 
     /** Selected week vs the week before, for the selected loom. */
     val currentWeekTotal: Int
@@ -65,6 +69,7 @@ data class ProductionUiState(
 class ProductionViewModel : ViewModel() {
 
     private val repo = LoomRepository()
+    private val configRepo = LoomConfigRepository()
     private val _state = MutableStateFlow(ProductionUiState())
     val state: StateFlow<ProductionUiState> = _state.asStateFlow()
 
@@ -77,6 +82,11 @@ class ProductionViewModel : ViewModel() {
                 .collect { list ->
                     _state.update { it.copy(loading = false, entries = list, error = null) }
                 }
+        }
+        viewModelScope.launch {
+            configRepo.observeCount().collect { n ->
+                _state.update { it.copy(loomCount = n) }
+            }
         }
     }
 
@@ -129,9 +139,7 @@ class ProductionViewModel : ViewModel() {
         }
     }
 
-    // ---- Delete (one entry only) ----
-    // The live listener in init{} refreshes entries automatically after the
-    // delete, so day / week / month totals, graph and reports update by themselves.
+    // ---- Delete (one entry only, members only) ----
     fun delete(entry: LoomEntry) {
         if (entry.id.isBlank()) {
             _state.update { it.copy(message = "Could not delete: entry not found") }
@@ -145,6 +153,42 @@ class ProductionViewModel : ViewModel() {
                 }
                 .onFailure { e ->
                     _state.update { it.copy(message = "Could not delete: ${e.message}") }
+                }
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    // ---- Add / remove a loom (members only; the rules enforce this too) ----
+    fun addLoom(userName: String) {
+        if (_state.value.saving) return
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true) }
+            configRepo.addLoom(userName)
+                .onSuccess { n -> _state.update { it.copy(message = "Loom $n added") } }
+                .onFailure { e ->
+                    _state.update { it.copy(message = e.message ?: "Could not add loom") }
+                }
+            _state.update { it.copy(saving = false) }
+        }
+    }
+
+    fun removeLoom(userName: String) {
+        val n = _state.value.loomCount
+        if (n <= 1) {
+            _state.update { it.copy(message = "At least one loom is required") }
+            return
+        }
+        if (_state.value.entries.any { it.loomNumber == n }) {
+            _state.update { it.copy(message = "Loom $n has production entries and cannot be removed") }
+            return
+        }
+        if (_state.value.saving) return
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true) }
+            configRepo.removeLoom(userName)
+                .onSuccess { c -> _state.update { it.copy(message = "Loom $n removed. $c looms left") } }
+                .onFailure { e ->
+                    _state.update { it.copy(message = e.message ?: "Could not remove loom") }
                 }
             _state.update { it.copy(saving = false) }
         }

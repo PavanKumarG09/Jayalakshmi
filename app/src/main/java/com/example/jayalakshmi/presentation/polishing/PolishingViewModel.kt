@@ -64,13 +64,15 @@ data class PolishingUiState(
             .sorted()
 
     // ---- Production and polishing together (all 6 looms combined, all dates) ----
+    // These are used only for display on the main Polishing screen.
+    // They are NOT used by the "Give sarees for polishing" entry or its saving.
     val totalProduced: Int get() = production.sumOf { it.sarees }
     val totalGiven: Int get() = batches.sumOf { it.quantity }
     val totalYetToGive: Int get() = totalProduced - totalGiven
     val totalCollected: Int get() = batches.sumOf { it.collectedQty }
     val totalAtShop: Int get() = batches.sumOf { it.remaining() }
 
-    /** Sarees produced but not yet given for polishing. */
+    /** Sarees produced but not yet given for polishing (display only). */
     fun available(): Int = totalProduced - totalGiven
 
     fun producedOn(date: LocalDate): Int {
@@ -220,6 +222,8 @@ class PolishingViewModel : ViewModel() {
      * givenBy always comes from the logged-in user (userName).
      * The total cost is calculated from the polish type:
      * Single Polish = Rs 18 per saree, Double Polish = Rs 23 per saree.
+     *
+     * The quantity is whatever the user typed. It is NOT compared with loom production.
      */
     fun createBatch(
         date: LocalDate,
@@ -232,14 +236,11 @@ class PolishingViewModel : ViewModel() {
         userName: String,
         requestId: String = UUID.randomUUID().toString()
     ) {
-        val available = _state.value.available()
         val rate = polishRate(polishType)
         val total = quantity * rate
         when {
             tooLate(date) -> return say("Future dates are not allowed")
             quantity <= 0 -> return say("Enter the number of sarees")
-            quantity > available ->
-                return say("Only ${maxOf(0, available)} sarees are available to give")
             rate <= 0L -> return say("Select Single Polish or Double Polish")
             provider.isBlank() -> return say("Enter the polishing shop name")
             paidNow < 0L || paidNow > total ->
