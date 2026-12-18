@@ -1,4 +1,3 @@
-
 package com.example.jayalakshmi.presentation.calculations
 
 import android.app.DatePickerDialog
@@ -69,6 +68,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.jayalakshmi.data.LoomCalcEntry
 import com.example.jayalakshmi.data.LoomCalculationRepository
+import com.example.jayalakshmi.data.LoomCalcConfigRepository
 import com.example.jayalakshmi.ui.theme.AntiqueGold
 import com.example.jayalakshmi.ui.theme.Burgundy
 import com.example.jayalakshmi.ui.theme.BurgundyDark
@@ -78,6 +78,7 @@ import com.example.jayalakshmi.ui.theme.SoftBeige
 import com.example.jayalakshmi.ui.theme.WarmGrey
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -89,6 +90,22 @@ class CalculationsViewModel : ViewModel() {
     val entries: StateFlow<List<LoomCalcEntry>> =
         LoomCalculationRepository.observeAll()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * Looms 1-6 plus any looms added with "+ Add Loom".
+     * A loom that already has entries is always included.
+     */
+    val looms: StateFlow<List<Int>> =
+        combine(LoomCalcConfigRepository.observeLooms(), entries) { configured, e ->
+            (configured + e.map { it.loom })
+                .filter { it >= 1 }
+                .distinct()
+                .sorted()
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            (1..LoomCalcConfigRepository.BASE_LOOMS).toList()
+        )
 }
 
 /** The only predefined item names. Anything else is typed by the user. */
@@ -129,6 +146,7 @@ fun CalculationsScreen(
     vm: CalculationsViewModel = viewModel()
 ) {
     val entries by vm.entries.collectAsStateWithLifecycle()
+    val looms by vm.looms.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
 
     BackHandler {
@@ -139,7 +157,9 @@ fun CalculationsScreen(
 
     if (loom == null) {
         LoomListContent(
+            looms = looms,
             entries = entries,
+            userName = userName,
             onOpen = { selected = it },
             onBack = onBack
         )
@@ -199,10 +219,17 @@ private fun CalcHeader(
 
 @Composable
 private fun LoomListContent(
+    looms: List<Int>,
     entries: List<LoomCalcEntry>,
+    userName: String,
     onOpen: (Int) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    var confirmAdd by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    val nextLoom = (looms.maxOrNull() ?: LoomCalcConfigRepository.BASE_LOOMS) + 1
+
     Column(modifier = Modifier.fillMaxSize().background(Ivory)) {
         CalcHeader("Calculations", "Pick a loom to view or add data", onBack)
 
@@ -213,7 +240,7 @@ private fun LoomListContent(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            (1..6).forEach { n ->
+            looms.forEach { n ->
                 val count = entries.count { it.loom == n }
 
                 Surface(
@@ -248,7 +275,73 @@ private fun LoomListContent(
                     }
                 }
             }
+
+            OutlinedButton(
+                onClick = { confirmAdd = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !adding
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    null,
+                    modifier = Modifier.size(18.dp),
+                    tint = Burgundy
+                )
+                Spacer(Modifier.size(6.dp))
+                Text("Add Loom", color = Burgundy)
+            }
         }
+    }
+
+    if (confirmAdd) {
+        AlertDialog(
+            onDismissRequest = { if (!adding) confirmAdd = false },
+            title = {
+                Text(
+                    "Add Loom $nextLoom?",
+                    fontFamily = FontFamily.Serif,
+                    color = Burgundy
+                )
+            },
+            text = {
+                Text(
+                    "A new Loom $nextLoom will be created with the same data options as the other looms.",
+                    fontSize = 13.sp,
+                    color = WarmGrey
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !adding,
+                    onClick = {
+                        adding = true
+
+                        LoomCalcConfigRepository.addNextLoom(userName) { created ->
+                            adding = false
+                            confirmAdd = false
+
+                            Toast.makeText(
+                                context,
+                                if (created != null) "Loom $created added"
+                                else "Could not add loom. Check internet and Firestore rules.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Burgundy)
+                ) {
+                    Text(if (adding) "Adding..." else "Add")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmAdd = false },
+                    enabled = !adding
+                ) {
+                    Text("Cancel", color = WarmGrey)
+                }
+            }
+        )
     }
 }
 

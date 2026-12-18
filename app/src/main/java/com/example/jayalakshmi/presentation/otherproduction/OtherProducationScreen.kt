@@ -490,12 +490,14 @@ private fun AddEntryDialog(
     var date by remember { mutableStateOf(LocalDate.now()) }
     var from by remember { mutableStateOf("") }
     var sarees by remember { mutableStateOf("") }
-    var total by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
     var paid by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
 
     val s = sarees.toIntOrNull() ?: 0
-    val t = total.toLongOrNull() ?: 0L
+    val pr = price.toDoubleOrNull() ?: 0.0
+    // Total Amount = Number of Sarees x Price Per Saree (automatic)
+    val t: Long = Math.round(s * pr)
     val p = paid.toLongOrNull() ?: 0L
     val valid = from.trim().isNotEmpty() && s > 0 && t > 0 && p >= 0 && p <= t
 
@@ -523,16 +525,13 @@ private fun AddEntryDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 NumberField("Number of sarees", sarees) { sarees = it }
-                NumberField("Total amount (₹)", total) { total = it }
+                PriceField("Price per saree (₹)", price) { price = it }
+                ReadOnlyField("Total amount (₹)", if (t > 0) inr(t) else "")
                 NumberField("Amount paid (₹)", paid) { paid = it }
                 if (t > 0 && p > t) {
                     Text("Paid cannot be more than total", color = Color(0xFFB3261E), fontSize = 12.sp)
                 }
-                Text(
-                    "Remaining balance: " + inr((t - p).coerceAtLeast(0L)),
-                    fontWeight = FontWeight.Bold,
-                    color = Burgundy
-                )
+                ReadOnlyField("Balance pending (₹)", inr((t - p).coerceAtLeast(0L)))
                 Text("Recorded by: $userName", fontSize = 12.sp, color = WarmGrey)
             }
         },
@@ -565,12 +564,19 @@ private fun EditEntryDialog(
     }
     var from by remember(entry.id) { mutableStateOf(entry.receivedFrom) }
     var sarees by remember(entry.id) { mutableStateOf(entry.sarees.toString()) }
-    var total by remember(entry.id) { mutableStateOf(entry.totalAmount.toString()) }
+    var price by remember(entry.id) {
+        mutableStateOf(
+            if (entry.sarees > 0) priceToText(entry.totalAmount.toDouble() / entry.sarees) else ""
+        )
+    }
+    var touched by remember(entry.id) { mutableStateOf(false) }
     var paid by remember(entry.id) { mutableStateOf(entry.paidAmount.toString()) }
     var saving by remember { mutableStateOf(false) }
 
     val s = sarees.toIntOrNull() ?: 0
-    val t = total.toLongOrNull() ?: 0L
+    val pr = price.toDoubleOrNull() ?: 0.0
+    // Old entries keep their saved total until sarees or price is changed
+    val t: Long = if (touched) Math.round(s * pr) else entry.totalAmount
     val p = paid.toLongOrNull() ?: 0L
     val changed = date.toString() != entry.date ||
             from.trim() != entry.receivedFrom ||
@@ -602,8 +608,9 @@ private fun EditEntryDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                NumberField("Number of sarees", sarees) { sarees = it }
-                NumberField("Total amount (₹)", total) { total = it }
+                NumberField("Number of sarees", sarees) { sarees = it; touched = true }
+                PriceField("Price per saree (₹)", price) { price = it; touched = true }
+                ReadOnlyField("Total amount (₹)", if (t > 0) inr(t) else "")
                 NumberField("Amount paid (₹)", paid) { paid = it }
                 if (t > 0 && p > t) {
                     Text("Paid cannot be more than total", color = Color(0xFFB3261E), fontSize = 12.sp)
@@ -615,11 +622,7 @@ private fun EditEntryDialog(
                         color = WarmGrey
                     )
                 }
-                Text(
-                    "Remaining balance: " + inr((t - p).coerceAtLeast(0L)),
-                    fontWeight = FontWeight.Bold,
-                    color = Burgundy
-                )
+                ReadOnlyField("Balance pending (₹)", inr((t - p).coerceAtLeast(0L)))
                 Text("Originally recorded by: ${entry.recordedBy}", fontSize = 12.sp, color = WarmGrey)
                 Text("This edit will be saved under: $userName", fontSize = 12.sp, color = WarmGrey)
             }
@@ -738,6 +741,38 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+private fun priceToText(v: Double): String =
+    if (v == v.toLong().toDouble()) v.toLong().toString()
+    else String.format(Locale.ENGLISH, "%.2f", v).trimEnd('0').trimEnd('.')
+
+@Composable
+private fun PriceField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { s ->
+            if (s.length <= 9 && s.count { it == '.' } <= 1 &&
+                s.all { it.isDigit() || it == '.' }
+            ) onChange(s)
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun ReadOnlyField(label: String, value: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = {},
+        readOnly = true,
+        label = { Text(label) },
+        singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
 }

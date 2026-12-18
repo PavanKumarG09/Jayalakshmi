@@ -104,7 +104,7 @@ fun PurchaseSheet(
 
     // Payment status (new purchases only): Paid by default, or Balance Pending
     var balancePending by remember { mutableStateOf(false) }
-    var balanceText by remember { mutableStateOf("") }
+    var paidText by remember { mutableStateOf("") }
 
     // An old purchase keeps its saved total until quantity/unit/price are changed
     var touched by remember { mutableStateOf(existing == null) }
@@ -136,9 +136,14 @@ fun PurchaseSheet(
 
     val total: Long =
         if (existing != null && !touched) existing.totalAmount else calcTotal(qty, unit, price)
-    val balance: Long = if (balancePending) (balanceText.toLongOrNull() ?: 0L) else 0L
+
+    // Balance Pending = Total - Amount Paid (updates live)
+    val paidInput: Long = paidText.toLongOrNull() ?: 0L
+    val balance: Long = if (balancePending) (total - paidInput).coerceAtLeast(0L) else 0L
     val paid = (total - balance).coerceAtLeast(0L)
-    val balanceMissing = existing == null && balancePending && balance <= 0L
+    val paidMissing = existing == null && balancePending && paidText.isBlank()
+    val paidTooHigh = existing == null && balancePending && total > 0 && paidInput >= total
+    val balanceMissing = paidMissing || paidTooHigh
 
     CloseOnSuccess(state.message, state.saving, onDismiss)
 
@@ -317,18 +322,18 @@ fun PurchaseSheet(
                 ChipRow {
                     SelectChip("Paid", !balancePending) {
                         balancePending = false
-                        balanceText = ""
+                        paidText = ""
                     }
                     SelectChip("Balance Pending", balancePending) { balancePending = true }
                 }
                 if (balancePending) {
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
-                        value = balanceText,
+                        value = paidText,
                         onValueChange = {
-                            if (it.length <= 9 && it.all { c -> c.isDigit() }) balanceText = it
+                            if (it.length <= 9 && it.all { c -> c.isDigit() }) paidText = it
                         },
-                        label = { Text("Balance amount") },
+                        label = { Text("Amount paid") },
                         prefix = { Text("₹ ") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -336,10 +341,11 @@ fun PurchaseSheet(
                         colors = fieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (balanceMissing) {
+                    if (paidMissing || paidTooHigh) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Enter the balance amount",
+                            if (paidMissing) "Enter the amount paid"
+                            else "Amount paid must be less than the total",
                             color = StatusPartial,
                             fontSize = 12.sp
                         )
