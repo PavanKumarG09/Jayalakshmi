@@ -36,6 +36,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -580,6 +581,8 @@ private fun CuttingCard(e: CuttingEntry, onDelete: () -> Unit, onClick: () -> Un
 
 @Composable
 private fun MonthlyReportCard(ym: YearMonth, list: List<CuttingEntry>) {
+    val context = LocalContext.current
+
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         shape = RoundedCornerShape(24.dp),
@@ -611,68 +614,36 @@ private fun MonthlyReportCard(ym: YearMonth, list: List<CuttingEntry>) {
                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
                 )
             } else {
-                Spacer(Modifier.height(12.dp))
-                list.groupBy { it.supplierName.trim().lowercase() }.values.forEach { group ->
-                    SupplierBlock(group)
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                val all = list.toSummary()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(CutTotalTint)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Overall monthly expenditure", color = WarmGrey, fontSize = 11.sp)
-                    Text(
-                        money(all.total),
-                        fontFamily = CutSerif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        color = CutTotalText
-                    )
-                    CutLabelValue("Total sarees given", all.sarees.toString())
-                    CutLabelValue("Total paid", money(all.paid))
-                    CutLabelValue("Total balance pending", money(all.balance), bold = true)
+                    Button(
+                        onClick = {
+                            CuttingReportExport.run(context) {
+                                CuttingReportExport.exportPdf(context, ym, list)
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Burgundy,
+                            contentColor = Ivory
+                        ),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) { Text("Download PDF", fontSize = 14.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            CuttingReportExport.run(context) {
+                                CuttingReportExport.exportCsv(context, ym, list)
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) { Text("Download CSV", color = Burgundy, fontSize = 14.sp) }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SupplierBlock(group: List<CuttingEntry>) {
-    val s = group.toSummary()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Ivory)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            group.first().supplierName,
-            fontFamily = CutSerif,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-            color = Burgundy
-        )
-        group.forEach { e ->
-            Text(
-                "${LocalDate.parse(e.dateKey).pretty()}:  ${e.sareeCount} × ${money(e.pricePerSaree)} = ${money(e.totalAmount)}",
-                fontSize = 12.sp,
-                color = WarmGrey
-            )
-        }
-        HorizontalDivider(color = CutBorder, modifier = Modifier.padding(vertical = 2.dp))
-        CutLabelValue("Sarees given", s.sarees.toString())
-        CutLabelValue("Cutting charges", money(s.total), bold = true)
-        CutLabelValue("Paid", money(s.paid))
-        CutLabelValue("Balance pending", money(s.balance))
     }
 }
 
